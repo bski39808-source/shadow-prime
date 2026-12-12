@@ -15,12 +15,19 @@ function jsonStore() {
   const file = path.join(__dirname, "data.json"); let rooms = {}, dirty = false;
   try { rooms = JSON.parse(fs.readFileSync(file, "utf8")); } catch {}
   setInterval(() => { if (dirty) { dirty = false; fs.writeFile(file, JSON.stringify(rooms), () => {}); } }, 2000);
+  const ufile = path.join(__dirname, "users.json"); let users = {}, udirty = false;
+  try { users = JSON.parse(fs.readFileSync(ufile, "utf8")); } catch {}
+  setInterval(() => { if (udirty) { udirty = false; fs.writeFile(ufile, JSON.stringify(users), () => {}); } }, 2000);
   return {
     name: "local JSON file",
     async history(r) { return rooms[r] || []; },
     async add(m) { const l = (rooms[m.room] = rooms[m.room] || []); l.push(m); if (l.length > MAX_HISTORY) l.shift(); dirty = true; },
     async remove(r, ids) { rooms[r] = (rooms[r] || []).filter(m => !ids.includes(m.id)); dirty = true; },
     async report(r) { fs.appendFile(path.join(__dirname, "reports.jsonl"), JSON.stringify(r) + "\n", () => {}); },
+    async getUser(id) { return users[id] || null; },
+    async putUser(u) { users[u.id] = u; udirty = true; },
+    async byCode(c) { return Object.values(users).find(u => u.code === c) || null; },
+    async purge(cut) { let n = 0; for (const [k, u] of Object.entries(users)) if (u.kind === "guest" && u.last_seen < cut) { delete users[k]; n++; } if (n) udirty = true; return n; },
     async pendingExpiries() { return Object.values(rooms).flat().filter(m => m.exp).map(m => ({ id: m.id, room: m.room, exp: m.exp })); },
   };
 }
@@ -28,6 +35,7 @@ function supabaseStore() {
   const base = SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + (process.env.SUPABASE_TABLE || "shadow_messages");
   const H = { apikey: SUPABASE_SERVICE_KEY, Authorization: "Bearer " + SUPABASE_SERVICE_KEY, "Content-Type": "application/json", Prefer: "return=minimal" };
   if (SUPABASE_SERVICE_KEY.startsWith("sb_")) delete H.Authorization; // new-style sb_ keys go in the apikey header only
+  const users = base.replace(/[^/]+$/, "shadow_users");
   const call = async (url, opt) => { const r = await fetch(url, { headers: H, ...opt }); if (!r.ok) throw new Error("Supabase " + r.status + " " + await r.text()); return r; };
   return {
     name: "Supabase",
@@ -35,6 +43,10 @@ function supabaseStore() {
     async add(m) { await call(base, { method: "POST", body: JSON.stringify(m) }); },
     async remove(r, ids) { await call(`${base}?id=in.(${ids.join(",")})`, { method: "DELETE" }); },
     async report(r) { await call(base.replace(/[^/]+$/, "shadow_reports"), { method: "POST", body: JSON.stringify(r) }); },
+    async getUser(id) { return (await (await call(`${users}?id=eq.${encodeURIComponent(id)}&limit=1`)).json())[0] || null; },
+    async putUser(u) { await call(users, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(u) }); },
+    async byCode(c) { return (await (await call(`${users}?code=eq.${encodeURIComponent(c)}&limit=1`)).json())[0] || null; },
+    async purge(cut) { await call(`${users}?kind=eq.guest&last_seen=lt.${cut}`, { method: "DELETE" }); return 0; },
     async pendingExpiries() { return (await (await call(`${base}?exp=gt.0&select=id,room,exp`)).json()); },
   };
 }
@@ -48,6 +60,13 @@ async function verifyToken(token) {
     return r.ok ? await r.json() : null;
   } catch { return null; }
 }
+
+const sha = x => crypto.createHash("sha256").update(String(x)).digest("hex");
+async function newCode() {
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  for (;;) { let c = "SP-"; for (const b of crypto.randomBytes(5)) c += A[b % A.length]; if (!(await store.byCode(c))) return c; }
+}
+const idents = new Map();                        // ws -> verified identity for this connection
 
 // ---------- http ----------
 const MIME = { ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
@@ -77,25 +96,43 @@ wss.on("connection", ws => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     let c = clients.get(ws);
     try {
-      if (m.t === "join") {
-        const room = clean(m.room, 24).toLowerCase().replace(/[^a-z0-9-]/g, "");
-        let name, verified = false, avatar = "";
+      if (m.t === "hello") {
+        const now = Date.now(); let u, secret = "", email = "";
         if (m.token) {
-          const u = await verifyToken(m.token);
-          if (!u) return send(ws, { t: "error", code: "auth", text: "Your sign-in expired. Please sign in again." });
-          const md = u.user_metadata || {};
-          name = clean(md.full_name || md.name || String(u.email || "").split("@")[0], 20); verified = true;
-          avatar = /^https:\/\//.test(md.avatar_url || "") ? String(md.avatar_url).slice(0, 300) : "";
-        } else { const g = clean(m.name, 19); name = g && "~" + g; }
-        if (!name || !room) return send(ws, { t: "error", text: "Pick a name and a room (letters, numbers, dashes)." });
-        if (inRoom(room).some(x => x.w !== ws && x.c.name.toLowerCase() === name.toLowerCase()))
+          const a = await verifyToken(m.token);
+          if (!a) return send(ws, { t: "error", code: "auth", text: "Your sign-in expired. Please sign in again." });
+          const md = a.user_metadata || {}; email = String(a.email || "");
+          u = (await store.getUser(a.id)) || { id: a.id, kind: "google", code: await newCode(), created: now };
+          u.name = clean(md.full_name || md.name || email.split("@")[0], 20) || "Friend";
+          u.avatar = /^https:\/\//.test(md.avatar_url || "") ? String(md.avatar_url).slice(0, 300) : "";
+        } else {
+          const gid = clean(m.gid, 40), gs = String(m.gsecret || "").slice(0, 80), old = gid && gs ? await store.getUser(gid) : null;
+          if (old && old.kind === "guest" && old.secret === sha(gs)) u = old;
+          else {
+            const nm = clean(m.name, 19);
+            if (!nm) return send(ws, { t: "error", code: "name", text: "Pick a name to continue." });
+            secret = crypto.randomBytes(16).toString("hex");
+            u = { id: crypto.randomUUID(), kind: "guest", name: "~" + nm, avatar: "", code: await newCode(), created: now, secret: sha(secret) };
+          }
+        }
+        u.last_seen = now; await store.putUser(u);
+        idents.set(ws, { name: u.name, verified: u.kind === "google", avatar: m.photo === false ? "" : u.avatar });
+        return send(ws, { t: "me", profile: { name: u.name, code: u.code, kind: u.kind, avatar: u.avatar, email, created: u.created }, ...(secret ? { gid: u.id, gsecret: secret } : {}) });
+      }
+      if (m.t === "join") {
+        const id = idents.get(ws);
+        if (!id) return send(ws, { t: "error", code: "auth", text: "Please sign in first." });
+        const room = clean(m.room, 24).toLowerCase().replace(/[^a-z0-9-]/g, "");
+        if (!room) return send(ws, { t: "error", text: "Pick a room (letters, numbers, dashes)." });
+        if (inRoom(room).some(x => x.w !== ws && x.c.name.toLowerCase() === id.name.toLowerCase()))
           return send(ws, { t: "error", text: "That name is already standing in this room." });
         const old = c && c.room;
-        clients.set(ws, c = { name, room, verified, avatar, hits: c ? c.hits : [] });
+        clients.set(ws, c = { name: id.name, room, verified: id.verified, avatar: id.avatar, hits: c ? c.hits : [] });
         if (old && old !== room) presence(old);
-        send(ws, { t: "joined", name, room, verified, history: await store.history(room), now: Date.now() });
+        send(ws, { t: "joined", name: id.name, room, verified: id.verified, history: await store.history(room), now: Date.now() });
         return presence(room);
       }
+      if (m.t === "leave") { if (c) { clients.delete(ws); presence(c.room); } return; }
       if (!c) return;
       if (m.t === "typing") return inRoom(c.room).forEach(({ w }) => w !== ws && send(w, { t: "typing", name: c.name }));
       if (m.t === "report") {
@@ -118,7 +155,7 @@ wss.on("connection", ws => {
       }
     } catch (e) { console.error(e.message); send(ws, { t: "error", text: "The server couldn't save that. Try again." }); }
   });
-  ws.on("close", () => { const c = clients.get(ws); clients.delete(ws); if (c) presence(c.room); });
+  ws.on("close", () => { idents.delete(ws); const c = clients.get(ws); clients.delete(ws); if (c) presence(c.room); });
   ws.on("error", () => {});
 });
 
@@ -136,3 +173,8 @@ setInterval(async () => {
 
 store.pendingExpiries().then(p => { pending = p; }).catch(e => console.error("startup:", e.message));
 server.listen(PORT, () => console.log(`Shadow Prime on http://localhost:${PORT}  (storage: ${store.name})`));
+
+// Guest accounts are deleted after one week without use.
+const WEEK = 7 * 864e5;
+store.purge(Date.now() - WEEK).catch(() => {});
+setInterval(() => store.purge(Date.now() - WEEK).catch(() => {}), 36e5);

@@ -22,3 +22,16 @@ create table if not exists public.shadow_reports (
   t        bigint not null
 );
 alter table public.shadow_reports enable row level security;
+
+-- People (step 1: accounts and friend codes)
+create table if not exists public.shadow_users (
+  id        text primary key,
+  kind      text   not null,
+  name      text   not null,
+  avatar    text,
+  code      text   not null unique,
+  created   bigint not null,
+  last_seen bigint not null,
+  secret    text
+);
+alter table public.shadow_users enable row level security;
