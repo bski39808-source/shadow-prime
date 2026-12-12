@@ -1,0 +1,12 @@
+-- Run once in the Supabase SQL editor. Uses its own table, so your existing "messages" table is untouched.
+create table if not exists public.shadow_messages (
+  id   uuid primary key,
+  room text   not null,
+  name text   not null,
+  text text   not null,
+  t    bigint not null,
+  exp  bigint not null default 0
+);
+create index if not exists shadow_messages_room_t on public.shadow_messages (room, t desc);
+-- The server uses the service key, so lock the table from the public API:
+alter table public.shadow_messages enable row level security;
