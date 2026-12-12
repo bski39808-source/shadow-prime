@@ -10,3 +10,15 @@ create table if not exists public.shadow_messages (
 create index if not exists shadow_messages_room_t on public.shadow_messages (room, t desc);
 -- The server uses the service key, so lock the table from the public API:
 alter table public.shadow_messages enable row level security;
+
+-- Reports from users (needed for chat apps that allow user-written content)
+create table if not exists public.shadow_reports (
+  id       uuid primary key,
+  room     text   not null,
+  reporter text   not null,
+  author   text   not null,
+  msg_id   text,
+  text     text,
+  t        bigint not null
+);
+alter table public.shadow_reports enable row level security;
