@@ -35,3 +35,15 @@ create table if not exists public.shadow_users (
   secret    text
 );
 alter table public.shadow_users enable row level security;
+
+-- Profile setup (age, location, photo, bio). Run once if you already created shadow_users:
+alter table public.shadow_users
+  add column if not exists pid text,
+  add column if not exists birth_year int,
+  add column if not exists location text,
+  add column if not exists show_location boolean default false,
+  add column if not exists bio text,
+  add column if not exists photo text,
+  add column if not exists photo_v bigint,
+  add column if not exists onboarded boolean default false;
+create index if not exists shadow_users_pid on public.shadow_users (pid);

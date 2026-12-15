@@ -25,6 +25,8 @@ function jsonStore() {
     async remove(r, ids) { rooms[r] = (rooms[r] || []).filter(m => !ids.includes(m.id)); dirty = true; },
     async report(r) { fs.appendFile(path.join(__dirname, "reports.jsonl"), JSON.stringify(r) + "\n", () => {}); },
     async getUser(id) { return users[id] || null; },
+    async delUser(id) { delete users[id]; udirty = true; },
+    async byPid(p) { return Object.values(users).find(u => u.pid === p) || null; },
     async putUser(u) { users[u.id] = u; udirty = true; },
     async byCode(c) { return Object.values(users).find(u => u.code === c) || null; },
     async purge(cut) { let n = 0; for (const [k, u] of Object.entries(users)) if (u.kind === "guest" && u.last_seen < cut) { delete users[k]; n++; } if (n) udirty = true; return n; },
@@ -43,6 +45,8 @@ function supabaseStore() {
     async add(m) { await call(base, { method: "POST", body: JSON.stringify(m) }); },
     async remove(r, ids) { await call(`${base}?id=in.(${ids.join(",")})`, { method: "DELETE" }); },
     async report(r) { await call(base.replace(/[^/]+$/, "shadow_reports"), { method: "POST", body: JSON.stringify(r) }); },
+    async delUser(id) { await call(`${users}?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" }); },
+    async byPid(p) { return (await (await call(`${users}?pid=eq.${encodeURIComponent(p)}&select=photo&limit=1`)).json())[0] || null; },
     async getUser(id) { return (await (await call(`${users}?id=eq.${encodeURIComponent(id)}&limit=1`)).json())[0] || null; },
     async putUser(u) { await call(users, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(u) }); },
     async byCode(c) { return (await (await call(`${users}?code=eq.${encodeURIComponent(c)}&limit=1`)).json())[0] || null; },
@@ -66,6 +70,8 @@ async function newCode() {
   const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   for (;;) { let c = "SP-"; for (const b of crypto.randomBytes(5)) c += A[b % A.length]; if (!(await store.byCode(c))) return c; }
 }
+const effAvatar = u => u.photo ? `/u/${u.pid}.jpg?v=${u.photo_v || 0}` : (u.avatar || "");
+const prof = (u, email) => ({ name: u.name, code: u.code, kind: u.kind, avatar: effAvatar(u), email, created: u.created, onboarded: u.onboarded === true, location: u.location || "", showLoc: !!u.show_location, bio: u.bio || "", age: u.birth_year ? new Date().getFullYear() - u.birth_year : null });
 const idents = new Map();                        // ws -> verified identity for this connection
 
 // ---------- http ----------
@@ -73,6 +79,8 @@ const MIME = { ".webmanifest": "application/manifest+json", ".png": "image/png",
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0];
   if (u === "/config.json") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ url: SUPABASE_URL || "", key: process.env.SUPABASE_ANON_KEY || "", google: !!(SUPABASE_URL && process.env.SUPABASE_ANON_KEY) })); }
+  const pm = u.match(/^\/u\/([a-f0-9]{10})\.jpg$/);
+  if (pm) { store.byPid(pm[1]).then(r => { const b = r && /^data:image\/jpeg;base64,/.test(r.photo || "") ? Buffer.from(r.photo.split(",")[1], "base64") : null; if (!b) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" }); res.end(b); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   const f = path.normalize(path.join(PUB, u === "/" ? "/index.html" : u === "/privacy" ? "/privacy.html" : u));
   if (!f.startsWith(PUB)) { res.writeHead(403); return res.end(); }
   fs.readFile(f, (e, buf) => {
@@ -82,7 +90,7 @@ const server = http.createServer((req, res) => {
 });
 
 // ---------- realtime ----------
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
+const wss = new WebSocketServer({ server, maxPayload: 80000 });
 const clients = new Map();                       // ws -> {name, room, hits[]}
 let pending = [];                                // [{id, room, exp}] awaiting vanish
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
@@ -103,7 +111,7 @@ wss.on("connection", ws => {
           if (!a) return send(ws, { t: "error", code: "auth", text: "Your sign-in expired. Please sign in again." });
           const md = a.user_metadata || {}; email = String(a.email || "");
           u = (await store.getUser(a.id)) || { id: a.id, kind: "google", code: await newCode(), created: now };
-          u.name = clean(md.full_name || md.name || email.split("@")[0], 20) || "Friend";
+          if (!u.onboarded) u.name = clean(md.full_name || md.name || email.split("@")[0], 20) || "Friend";
           u.avatar = /^https:\/\//.test(md.avatar_url || "") ? String(md.avatar_url).slice(0, 300) : "";
         } else {
           const gid = clean(m.gid, 40), gs = String(m.gsecret || "").slice(0, 80), old = gid && gs ? await store.getUser(gid) : null;
@@ -115,13 +123,44 @@ wss.on("connection", ws => {
             u = { id: crypto.randomUUID(), kind: "guest", name: "~" + nm, avatar: "", code: await newCode(), created: now, secret: sha(secret) };
           }
         }
+        if (!u.pid) u.pid = crypto.randomBytes(5).toString("hex");
         u.last_seen = now; await store.putUser(u);
-        idents.set(ws, { name: u.name, verified: u.kind === "google", avatar: m.photo === false ? "" : u.avatar });
-        return send(ws, { t: "me", profile: { name: u.name, code: u.code, kind: u.kind, avatar: u.avatar, email, created: u.created }, ...(secret ? { gid: u.id, gsecret: secret } : {}) });
+        idents.set(ws, { uid: u.id, name: u.name, verified: u.kind === "google", hidePhoto: m.photo === false, avatar: m.photo === false ? "" : effAvatar(u), onboarded: u.onboarded === true, email, ph: [] });
+        return send(ws, { t: "me", profile: prof(u, email), ...(secret ? { gid: u.id, gsecret: secret } : {}) });
+      }
+      if (m.t === "profile") {
+        const id = idents.get(ws);
+        if (!id) return send(ws, { t: "error", code: "auth", text: "Please sign in first." });
+        const now = Date.now(); id.ph = id.ph.filter(h => now - h < 60000);
+        if (id.ph.length >= 6) return send(ws, { t: "error", text: "Slow down a little." });
+        id.ph.push(now);
+        const u = await store.getUser(id.uid);
+        if (!u) return send(ws, { t: "error", code: "auth", text: "Please sign in again." });
+        if (!u.onboarded) {
+          const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(m.dob || ""));
+          if (!d) return send(ws, { t: "error", text: "Enter your date of birth." });
+          const bd = new Date(+d[1], +d[2] - 1, +d[3]), t = new Date();
+          let age = t.getFullYear() - bd.getFullYear();
+          if (t < new Date(t.getFullYear(), bd.getMonth(), bd.getDate())) age--;
+          if (isNaN(age) || age > 110 || bd > t) return send(ws, { t: "error", text: "That date doesn\u2019t look right." });
+          if (age < 13) { await store.delUser(u.id); idents.delete(ws); return send(ws, { t: "error", code: "age", text: "Shadow Prime is for people aged 13 and over. Your details were not saved." }); }
+          u.birth_year = bd.getFullYear();
+        }
+        const nm = clean(m.name, u.kind === "guest" ? 19 : 20);
+        if (nm.length < 2) return send(ws, { t: "error", text: "Pick a name with at least 2 letters." });
+        u.name = u.kind === "guest" ? "~" + nm : nm;
+        u.location = clean(m.location, 40); u.show_location = !!m.showLoc; u.bio = clean(m.bio, 80);
+        if (m.photo === "remove") { u.photo = ""; u.photo_v = now; }
+        else if (typeof m.photo === "string" && m.photo.length <= 60000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(m.photo)) { u.photo = m.photo; u.photo_v = now; }
+        u.onboarded = true; u.last_seen = now;
+        await store.putUser(u);
+        Object.assign(id, { name: u.name, avatar: id.hidePhoto ? "" : effAvatar(u), onboarded: true });
+        return send(ws, { t: "me", profile: prof(u, id.email) });
       }
       if (m.t === "join") {
         const id = idents.get(ws);
         if (!id) return send(ws, { t: "error", code: "auth", text: "Please sign in first." });
+        if (!id.onboarded) return send(ws, { t: "error", code: "onboard", text: "Finish setting up your profile first." });
         const room = clean(m.room, 24).toLowerCase().replace(/[^a-z0-9-]/g, "");
         if (!room) return send(ws, { t: "error", text: "Pick a room (letters, numbers, dashes)." });
         if (inRoom(room).some(x => x.w !== ws && x.c.name.toLowerCase() === id.name.toLowerCase()))
