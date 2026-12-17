@@ -47,3 +47,29 @@ alter table public.shadow_users
   add column if not exists photo_v bigint,
   add column if not exists onboarded boolean default false;
 create index if not exists shadow_users_pid on public.shadow_users (pid);
+
+-- Step 2: friends and one-to-one chats
+create table if not exists public.shadow_friends (
+  pair    text primary key,
+  a       text   not null,
+  b       text   not null,
+  status  text   not null,
+  created bigint not null
+);
+create table if not exists public.shadow_dms (
+  id     uuid primary key,
+  pair   text   not null,
+  sender text   not null,
+  text   text   not null,
+  t      bigint not null,
+  exp    bigint not null default 0
+);
+create index if not exists shadow_dms_pair_t on public.shadow_dms (pair, t desc);
+create table if not exists public.shadow_blocks (
+  id      text primary key,
+  blocker text not null,
+  blocked text not null
+);
+alter table public.shadow_friends enable row level security;
+alter table public.shadow_dms enable row level security;
+alter table public.shadow_blocks enable row level security;

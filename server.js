@@ -18,26 +18,41 @@ function jsonStore() {
   const ufile = path.join(__dirname, "users.json"); let users = {}, udirty = false;
   try { users = JSON.parse(fs.readFileSync(ufile, "utf8")); } catch {}
   setInterval(() => { if (udirty) { udirty = false; fs.writeFile(ufile, JSON.stringify(users), () => {}); } }, 2000);
+  const sfile = path.join(__dirname, "social.json"); let soc = { friends: {}, dms: [], blocks: {} }, sdirty = false;
+  try { soc = Object.assign(soc, JSON.parse(fs.readFileSync(sfile, "utf8"))); } catch {}
+  setInterval(() => { if (sdirty) { sdirty = false; fs.writeFile(sfile, JSON.stringify(soc), () => {}); } }, 2000);
   return {
     name: "local JSON file",
     async history(r) { return rooms[r] || []; },
     async add(m) { const l = (rooms[m.room] = rooms[m.room] || []); l.push(m); if (l.length > MAX_HISTORY) l.shift(); dirty = true; },
     async remove(r, ids) { rooms[r] = (rooms[r] || []).filter(m => !ids.includes(m.id)); dirty = true; },
     async report(r) { fs.appendFile(path.join(__dirname, "reports.jsonl"), JSON.stringify(r) + "\n", () => {}); },
+    async friends(uid) { return Object.values(soc.friends).filter(r => r.a === uid || r.b === uid); },
+    async friend(p) { return soc.friends[p] || null; },
+    async putFriend(r) { soc.friends[r.pair] = r; sdirty = true; },
+    async delFriend(p) { delete soc.friends[p]; sdirty = true; },
+    async users(ids) { const o = {}; for (const i of ids) if (users[i]) o[i] = users[i]; return o; },
+    async dms(p) { return soc.dms.filter(m => m.pair === p).slice(-MAX_HISTORY); },
+    async lastDm(p) { const l = soc.dms.filter(m => m.pair === p); return l[l.length - 1] || null; },
+    async addDm(m) { soc.dms.push(m); sdirty = true; },
+    async rmDm(ids) { soc.dms = soc.dms.filter(m => !ids.includes(m.id)); sdirty = true; },
+    async clearDm(p) { soc.dms = soc.dms.filter(m => m.pair !== p); sdirty = true; },
+    async blocked(a, b) { return !!(soc.blocks[a + ":" + b] || soc.blocks[b + ":" + a]); },
+    async putBlock(r) { soc.blocks[r.id] = r; sdirty = true; },
     async getUser(id) { return users[id] || null; },
     async delUser(id) { delete users[id]; udirty = true; },
     async byPid(p) { return Object.values(users).find(u => u.pid === p) || null; },
     async putUser(u) { users[u.id] = u; udirty = true; },
     async byCode(c) { return Object.values(users).find(u => u.code === c) || null; },
     async purge(cut) { let n = 0; for (const [k, u] of Object.entries(users)) if (u.kind === "guest" && u.last_seen < cut) { delete users[k]; n++; } if (n) udirty = true; return n; },
-    async pendingExpiries() { return Object.values(rooms).flat().filter(m => m.exp).map(m => ({ id: m.id, room: m.room, exp: m.exp })); },
+    async pendingExpiries() { return Object.values(rooms).flat().filter(m => m.exp).map(m => ({ id: m.id, room: m.room, exp: m.exp })).concat(soc.dms.filter(m => m.exp).map(m => ({ id: m.id, room: "dm:" + m.pair, exp: m.exp }))); },
   };
 }
 function supabaseStore() {
   const base = SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + (process.env.SUPABASE_TABLE || "shadow_messages");
   const H = { apikey: SUPABASE_SERVICE_KEY, Authorization: "Bearer " + SUPABASE_SERVICE_KEY, "Content-Type": "application/json", Prefer: "return=minimal" };
   if (SUPABASE_SERVICE_KEY.startsWith("sb_")) delete H.Authorization; // new-style sb_ keys go in the apikey header only
-  const users = base.replace(/[^/]+$/, "shadow_users");
+  const users = base.replace(/[^/]+$/, "shadow_users"), fr = base.replace(/[^/]+$/, "shadow_friends"), dm = base.replace(/[^/]+$/, "shadow_dms"), bl = base.replace(/[^/]+$/, "shadow_blocks"), enc = encodeURIComponent;
   const call = async (url, opt) => { const r = await fetch(url, { headers: H, ...opt }); if (!r.ok) throw new Error("Supabase " + r.status + " " + await r.text()); return r; };
   return {
     name: "Supabase",
@@ -45,13 +60,25 @@ function supabaseStore() {
     async add(m) { await call(base, { method: "POST", body: JSON.stringify(m) }); },
     async remove(r, ids) { await call(`${base}?id=in.(${ids.join(",")})`, { method: "DELETE" }); },
     async report(r) { await call(base.replace(/[^/]+$/, "shadow_reports"), { method: "POST", body: JSON.stringify(r) }); },
+    async friends(uid) { return (await call(`${fr}?or=(a.eq.${enc(uid)},b.eq.${enc(uid)})`)).json(); },
+    async friend(p) { return (await (await call(`${fr}?pair=eq.${enc(p)}&limit=1`)).json())[0] || null; },
+    async putFriend(r) { await call(fr, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
+    async delFriend(p) { await call(`${fr}?pair=eq.${enc(p)}`, { method: "DELETE" }); },
+    async users(ids) { if (!ids.length) return {}; const rows = await (await call(`${users}?id=in.(${ids.map(enc).join(",")})`)).json(); return Object.fromEntries(rows.map(u => [u.id, u])); },
+    async dms(p) { return (await (await call(`${dm}?pair=eq.${enc(p)}&order=t.desc&limit=${MAX_HISTORY}`)).json()).reverse(); },
+    async lastDm(p) { return (await (await call(`${dm}?pair=eq.${enc(p)}&order=t.desc&limit=1`)).json())[0] || null; },
+    async addDm(m) { await call(dm, { method: "POST", body: JSON.stringify(m) }); },
+    async rmDm(ids) { await call(`${dm}?id=in.(${ids.join(",")})`, { method: "DELETE" }); },
+    async clearDm(p) { await call(`${dm}?pair=eq.${enc(p)}`, { method: "DELETE" }); },
+    async blocked(a, b) { return (await (await call(`${bl}?or=(id.eq.${enc(a + ":" + b)},id.eq.${enc(b + ":" + a)})&limit=1`)).json()).length > 0; },
+    async putBlock(r) { await call(bl, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
     async delUser(id) { await call(`${users}?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" }); },
     async byPid(p) { return (await (await call(`${users}?pid=eq.${encodeURIComponent(p)}&select=photo&limit=1`)).json())[0] || null; },
     async getUser(id) { return (await (await call(`${users}?id=eq.${encodeURIComponent(id)}&limit=1`)).json())[0] || null; },
     async putUser(u) { await call(users, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(u) }); },
     async byCode(c) { return (await (await call(`${users}?code=eq.${encodeURIComponent(c)}&limit=1`)).json())[0] || null; },
     async purge(cut) { await call(`${users}?kind=eq.guest&last_seen=lt.${cut}`, { method: "DELETE" }); return 0; },
-    async pendingExpiries() { return (await (await call(`${base}?exp=gt.0&select=id,room,exp`)).json()); },
+    async pendingExpiries() { const a = await (await call(`${base}?exp=gt.0&select=id,room,exp`)).json(), d = await (await call(`${dm}?exp=gt.0&select=id,pair,exp`)).json(); return a.concat(d.map(x => ({ id: x.id, room: "dm:" + x.pair, exp: x.exp }))); },
   };
 }
 const store = SUPABASE_URL && SUPABASE_SERVICE_KEY ? supabaseStore() : jsonStore();
@@ -89,6 +116,78 @@ const server = http.createServer((req, res) => {
   });
 });
 
+
+// ---------- friends and one-to-one chats ----------
+const pairOf = (a, b) => [a, b].sort().join(":");
+const socketsOf = uid => [...idents].filter(([, i]) => i.uid === uid).map(([w]) => w);
+const castPair = (pair, o) => pair.split(":").forEach(uid => socketsOf(uid).forEach(w => send(w, o)));
+async function socialFor(uid) {
+  const rows = await store.friends(uid), us = await store.users(rows.map(r => r.a === uid ? r.b : r.a));
+  const out = { friends: [], incoming: [], outgoing: [] };
+  for (const r of rows) {
+    const o = us[r.a === uid ? r.b : r.a]; if (!o) continue;
+    const card = { code: o.code, name: o.name, avatar: effAvatar(o), online: socketsOf(o.id).length > 0 };
+    if (r.status === "accepted") { const l = await store.lastDm(r.pair); out.friends.push({ ...card, last: l ? { text: l.text, t: l.t, mine: l.sender === uid } : null }); }
+    else if (r.b === uid) out.incoming.push(card); else out.outgoing.push(card);
+  }
+  out.friends.sort((x, y) => ((y.last && y.last.t) || 0) - ((x.last && x.last.t) || 0));
+  return out;
+}
+async function pushSocial(uid) { const ws = socketsOf(uid); if (!ws.length) return; const d = await socialFor(uid); ws.forEach(w => send(w, { t: "social", ...d })); }
+async function social(ws, m) {
+  const id = idents.get(ws);
+  if (!id || !id.onboarded) return send(ws, { t: "error", code: id ? "onboard" : "auth", text: "Finish setting up first." });
+  const now = Date.now(); id.sh = (id.sh || []).filter(h => now - h < 10000);
+  if (id.sh.length >= 20) return send(ws, { t: "error", text: "Easy. Too many actions at once." });
+  id.sh.push(now);
+  const me = id.uid;
+  if (m.t === "social_get") return send(ws, { t: "social", ...(await socialFor(me)) });
+  const code = clean(m.code, 12).toUpperCase(), o = await store.byCode(code);
+  const blocked = o ? await store.blocked(me, o.id) : false;
+  if (!o || o.id === me || !o.onboarded || blocked) return send(ws, { t: "error", text: m.t === "find" ? "No one has that code." : "That person wasn\u2019t found." });
+  const pair = pairOf(me, o.id), row = await store.friend(pair), friends = row && row.status === "accepted";
+  const done = async text => { await pushSocial(me); await pushSocial(o.id); if (text) send(ws, { t: "info", text }); };
+  if (m.t === "find") return send(ws, { t: "found", user: { code: o.code, name: o.name, avatar: effAvatar(o), status: !row ? "none" : friends ? "friends" : row.a === me ? "sent" : "incoming" } });
+  if (m.t === "friend_add") {
+    if (friends) return send(ws, { t: "info", text: "You\u2019re already friends." });
+    if (row && row.a === me) return send(ws, { t: "info", text: "Request already sent." });
+    if (row) { row.status = "accepted"; await store.putFriend(row); return done("You\u2019re now friends."); }
+    await store.putFriend({ pair, a: me, b: o.id, status: "pending", created: now }); return done("Request sent.");
+  }
+  if (m.t === "friend_respond") {
+    if (!row) return;
+    if (m.accept && !friends && row.b === me) { row.status = "accepted"; await store.putFriend(row); return done("You\u2019re now friends."); }
+    await store.delFriend(pair); return done(friends ? "Removed." : "Done.");
+  }
+  if (m.t === "block") {
+    await store.putBlock({ id: me + ":" + o.id, blocker: me, blocked: o.id });
+    await store.delFriend(pair); await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
+    send(ws, { t: "dm_cleared", code: o.code }); return done("Blocked.");
+  }
+  if (!friends) return send(ws, { t: "error", text: "You can only chat with friends." });
+  const shape = x => ({ id: x.id, from: x.sender === me ? id.code : o.code, text: x.text, t: x.t, exp: x.exp });
+  if (m.t === "dm_open") return send(ws, { t: "dm", code: o.code, name: o.name, avatar: effAvatar(o), history: (await store.dms(pair)).map(shape), now });
+  if (m.t === "dm_send") {
+    const text = clean(m.text, 500); if (!text) return;
+    const ttl = TTLS.includes(m.ttl) ? m.ttl : 0;
+    const msg = { id: crypto.randomUUID(), pair, sender: me, text, t: now, exp: ttl ? now + ttl * 1000 : 0 };
+    await store.addDm(msg); if (msg.exp) pending.push({ id: msg.id, room: "dm:" + pair, exp: msg.exp });
+    socketsOf(me).forEach(w => send(w, { t: "dm_msg", code: o.code, msg: shape(msg), now }));
+    socketsOf(o.id).forEach(w => send(w, { t: "dm_msg", code: id.code, msg: { ...shape(msg), from: id.code }, now }));
+    return done();
+  }
+  if (m.t === "dm_clear") {
+    await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
+    socketsOf(me).forEach(w => send(w, { t: "dm_cleared", code: o.code })); socketsOf(o.id).forEach(w => send(w, { t: "dm_cleared", code: id.code }));
+    return done("Chat cleared for both of you.");
+  }
+  if (m.t === "dm_report") {
+    const last = (await store.dms(pair)).filter(x => x.sender === o.id).pop();
+    await store.report({ id: crypto.randomUUID(), room: "dm", reporter: id.name, author: o.name, msg_id: last ? last.id : "", text: last ? last.text : "", t: now });
+    return send(ws, { t: "info", text: "Reported. Thank you, we\u2019ll review it." });
+  }
+}
+
 // ---------- realtime ----------
 const wss = new WebSocketServer({ server, maxPayload: 80000 });
 const clients = new Map();                       // ws -> {name, room, hits[]}
@@ -125,9 +224,10 @@ wss.on("connection", ws => {
         }
         if (!u.pid) u.pid = crypto.randomBytes(5).toString("hex");
         u.last_seen = now; await store.putUser(u);
-        idents.set(ws, { uid: u.id, name: u.name, verified: u.kind === "google", hidePhoto: m.photo === false, avatar: m.photo === false ? "" : effAvatar(u), onboarded: u.onboarded === true, email, ph: [] });
+        idents.set(ws, { uid: u.id, code: u.code, name: u.name, verified: u.kind === "google", hidePhoto: m.photo === false, avatar: m.photo === false ? "" : effAvatar(u), onboarded: u.onboarded === true, email, ph: [] });
         return send(ws, { t: "me", profile: prof(u, email), ...(secret ? { gid: u.id, gsecret: secret } : {}) });
       }
+      if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report"].includes(m.t)) return social(ws, m);
       if (m.t === "profile") {
         const id = idents.get(ws);
         if (!id) return send(ws, { t: "error", code: "auth", text: "Please sign in first." });
@@ -205,8 +305,10 @@ setInterval(async () => {
   pending = pending.filter(p => p.exp > now);
   for (const room of [...new Set(due.map(d => d.room))]) {
     const ids = due.filter(d => d.room === room).map(d => d.id);
-    try { await store.remove(room, ids); } catch (e) { console.error(e.message); }
-    ids.forEach(id => cast(room, { t: "gone", id }));
+    const isDm = room.startsWith("dm:");
+    try { isDm ? await store.rmDm(ids) : await store.remove(room, ids); } catch (e) { console.error(e.message); }
+    if (isDm) { ids.forEach(id => castPair(room.slice(3), { t: "gone", id })); room.slice(3).split(":").forEach(pushSocial); }
+    else ids.forEach(id => cast(room, { t: "gone", id }));
   }
 }, 1000);
 

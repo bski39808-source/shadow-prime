@@ -29,7 +29,7 @@ input,select{background:var(--glass);border:1px solid var(--line);border-radius:
 input:focus{border-color:var(--a);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 18%,transparent)}
 .btn{cursor:pointer;border:0;border-radius:10px;padding:0 20px;height:46px;font:600 11.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;background:linear-gradient(135deg,var(--a),var(--b));color:var(--me-ink);box-shadow:calc(var(--lx)*.4) calc(var(--ly)*.5) 0 rgba(var(--sh),var(--sa));transition:transform .12s,box-shadow .12s}
 .btn:active{transform:translate(3px,4px);box-shadow:none}.btn:disabled{opacity:.5}.btn.ghost{background:var(--glass);border:1px solid var(--line);color:var(--ink);box-shadow:none}.btn.sm{height:38px;padding:0 14px}
-.ib{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:var(--ink)}.ib:hover{background:var(--glass)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ib{all:unset;position:relative;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:var(--ink)}.ib:hover{background:var(--glass)}.ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .bar{display:flex;align-items:center;gap:6px;padding:14px 14px 8px 20px;position:relative}.bar h2{font:700 22px var(--disp);margin:0;flex:1;letter-spacing:-.01em}.bar .back{margin-left:-10px}.acts{display:flex}
 .mark{font:800 24px var(--disp)!important;text-transform:uppercase}.mark em{font-style:normal;color:var(--a)}
 /* splash + welcome */
@@ -79,6 +79,8 @@ form.col{display:grid;gap:12px;padding-top:30px}
 .fld{display:grid;gap:6px}.fld>span{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:12px;color:var(--mute)}.chk input{flex:none;width:18px;height:18px;accent-color:var(--a);padding:0;margin-top:1px}
 .avpick{position:relative;display:block;width:104px;height:104px;margin:4px auto;cursor:pointer}.avpick .av{width:100%;height:100%}.plus{position:absolute;right:0;bottom:0;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font:700 18px var(--disp);background:linear-gradient(135deg,var(--a),var(--b));color:var(--me-ink);border:3px solid var(--bg)}
+.badge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;border-radius:8px;background:var(--b);color:var(--me-ink);font:700 10px/16px var(--mono);text-align:center;padding:0 4px}
+.rq{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--glass)}
 #toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:12px;opacity:0;pointer-events:none;transition:.3s;z-index:60;max-width:88vw;text-align:center}#toast.on{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -100,12 +102,12 @@ form.col{display:grid;gap:12px;padding-top:30px}
 <section class="scr" id="name" hidden><div class="body"><form class="col" id="nf"><h2 class="logo" style="font-size:34px"><b data-t="Your name"><i>Your name</i></b></h2><p class="mute">Guests appear as “name · guest”.</p>
  <input id="nm" placeholder="Pick a name" maxlength="19" autocomplete="nickname" aria-label="Name"><button class="btn" id="nb">Continue</button><button type="button" class="btn ghost" data-go="welcome">Back</button><p class="err" id="ne" role="alert"></p></form></div></section>
 <section class="scr" id="home" hidden><header class="bar"><h2 class="mark">Shadow <em>Prime</em></h2><div class="acts">
- <button class="ib" id="fr" aria-label="Friend requests"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6M18 8v6M15 11h6"/></svg></button>
+ <button class="ib" id="fr" aria-label="Friend requests"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 21c0-4 3-6 7-6M18 8v6M15 11h6"/></svg><span class="badge" id="fb" hidden>0</span></button>
  <button class="ib" id="mn" aria-label="Menu"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button></div>
  <div class="menu" id="menu" hidden><button data-go="settings">Settings</button><button data-go="profile">Profile</button><button data-soon>Group creation <em>Soon</em></button><button data-soon>LearnXD <em>Soon</em></button><button id="lo">Log out</button></div></header>
- <div class="body"><form class="search" id="fs"><input id="fq" placeholder="Find a friend by code" maxlength="12" autocapitalize="characters" aria-label="Friend code"><button class="btn sm">Find</button></form>
+ <div class="body"><form class="search" id="fs"><input id="fq" placeholder="Find a friend by code" maxlength="12" autocapitalize="characters" aria-label="Friend code"><button class="btn sm">Find</button></form><div id="fres"></div>
  <div class="card"><div class="lab">Your code<b id="mycode">SP-·····</b></div><button class="btn ghost sm" id="cp">Copy</button></div>
- <h3 class="sec">Chats</h3><div class="soonbox">Your friends’ chats will appear here. Friend requests and one-to-one chats arrive in the next update.</div>
+ <h3 class="sec">Chats</h3><ul class="rooms" id="chats"></ul><div class="soonbox" id="nochats">No chats yet. Search a friend’s code above to start one.</div>
  <h3 class="sec">Public rooms</h3><ul class="rooms" id="rooms"></ul>
  <form class="open" id="of"><input id="rm" placeholder="Or open any room" maxlength="24" aria-label="Room name"><button class="btn sm">Open</button></form><p class="err" id="je" role="alert"></p></div></section>
 <section class="scr" id="profile" hidden><header class="bar"><button class="ib back" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Profile</h2></header>
@@ -118,6 +120,7 @@ form.col{display:grid;gap:12px;padding-top:30px}
  <div><span>Privacy policy</span><a href="/privacy">Read</a></div></div>
  <h3 class="sec">Chat</h3><div class="rows"><div><span>Default fade time</span><select id="s-ttl" aria-label="Default fade time"><option value="0">Stays</option><option value="20">20 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></div>
  <div><span>Light source</span><input id="light" type="range" min="-100" max="100" value="45" aria-label="Light source"></div></div></div></section>
+<section class="scr" id="requests" hidden><header class="bar"><button class="ib back" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Friend requests</h2></header><div class="body" id="reqs"></div></section>
 <section class="scr" id="setup" hidden><header class="bar"><button class="ib back" id="sx" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="sh">Set up your profile</h2></header>
  <div class="body"><form id="sf2" class="col" style="padding-top:4px">
  <label class="avpick" for="su-file" aria-label="Choose a profile photo"><div class="av big" id="su-av"></div><span class="plus">+</span></label><input id="su-file" type="file" accept="image/*" hidden>
@@ -128,7 +131,7 @@ form.col{display:grid;gap:12px;padding-top:30px}
  <label class="chk"><input type="checkbox" id="su-sl"><span>Show my location to friends. When off, it stays private.</span></label>
  <label class="fld"><span>Bio (optional)</span><input id="su-bio" maxlength="80" placeholder="One line about you"></label>
  <button class="btn" id="sb">Finish</button><p class="err" id="sue" role="alert"></p></form></div></section>
-<section class="scr" id="chat" hidden><header class="bar"><button class="ib back" id="cb" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="rt"></h2><button id="cnt">0 here</button></header>
+<section class="scr" id="chat" hidden><header class="bar"><button class="ib back" id="cb" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="rt"></h2><button id="cnt">0 here</button><button class="ib" id="dmm" aria-label="Chat menu" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button><div class="menu" id="dmenu" hidden><button data-a="block">Block</button><button data-a="report">Report</button><button data-a="clear">Clear chat</button><button>Encrypt <em>Soon</em></button><button>Add to group <em>Soon</em></button></div></header>
  <div id="log" aria-live="polite"></div><div id="typ"></div>
  <div class="comp"><div class="row"><input id="tx" maxlength="500" placeholder="Say something into the dark…" aria-label="Message" autocomplete="off">
  <select id="ttl" aria-label="Vanish after"><option value="0">Stays</option><option value="20">20s</option><option value="60">1m</option><option value="300">5m</option></select><button class="btn" id="sd">Send</button></div><p class="err" id="ce" role="alert"></p></div>
@@ -137,14 +140,14 @@ form.col{display:grid;gap:12px;padding-top:30px}
 <script>
 (()=>{const $=i=>document.getElementById(i),Q=s=>document.querySelectorAll(s),root=document.documentElement;
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null}
-let cfg={google:false},ws,P=null,room="",retry=0,inChat=false,skew=0,people={},typShow={},typT=0,me="",pendingSetup=false,editing=false,newPhoto,
+let cfg={google:false},ws,P=null,room="",retry=0,inChat=false,skew=0,people={},typShow={},typT=0,me="",pendingSetup=false,editing=false,newPhoto,dmCode=null,partner=null,social={friends:[],incoming:[],outgoing:[]},unread=new Set(JSON.parse(ls("sp_unread")||"[]")),
  blocked=new Set(JSON.parse(ls("sp_block")||"[]")),pref=Object.assign({photo:true,fr:true,ttl:"0"},JSON.parse(ls("sp_pref")||"{}"));
 const slug=s=>s.trim().toLowerCase().replace(/[^a-z0-9-]/g,""),fmt=t=>new Date(t).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"}),
  disp=n=>n.startsWith("~")?n.slice(1)+" · guest":n,toast=t=>{const e=$("toast");e.textContent=t;e.className="on";clearTimeout(toast.t);toast.t=setTimeout(()=>e.className="",2800)};
 const setLight=v=>{const x=v/100;root.style.setProperty("--lx",(x*14).toFixed(1)+"px");root.style.setProperty("--ly",(13-Math.abs(x)*4).toFixed(1)+"px")};
 setLight(+(ls("sp_light")||45));
-function go(n){Q(".scr").forEach(s=>s.hidden=s.id!==n);$("menu").hidden=true;if(n==="profile")drawProfile();if(n==="settings")drawSettings();if(n==="home")drawHome();if(n==="setup")drawSetup()}
-document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g)go(g.dataset.go);if(e.target.closest("[data-soon]")){toast("Coming soon");$("menu").hidden=true}if(!e.target.closest("#menu,#mn"))$("menu").hidden=true});
+function go(n){Q(".scr").forEach(s=>s.hidden=s.id!==n);$("menu").hidden=true;if(n==="profile")drawProfile();if(n==="settings")drawSettings();$("dmenu").hidden=true;if(n==="home")drawHome();if(n==="setup")drawSetup();if(n==="requests")drawRequests()}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g)go(g.dataset.go);if(e.target.closest("[data-soon]")){toast("Coming soon");$("menu").hidden=true}if(!e.target.closest("#menu,#mn,#dmenu,#dmm")){$("menu").hidden=true;$("dmenu").hidden=true}});
 // sign-in tokens come back in the URL hash after Google
 if(location.hash.includes("access_token")){const p=new URLSearchParams(location.hash.slice(1));ls("sp_auth",JSON.stringify({a:p.get("access_token"),r:p.get("refresh_token"),e:Date.now()+(+p.get("expires_in")||3600)*1000}));history.replaceState(null,"",location.pathname)}
 const hashErr=location.hash.includes("error_description")?new URLSearchParams(location.hash.slice(1)).get("error_description"):"";if(hashErr)history.replaceState(null,"",location.pathname);
@@ -157,10 +160,15 @@ function connect(guestName){return new Promise(async(res,rej)=>{let done=false;c
  ws.onopen=()=>ws.send(JSON.stringify({t:"hello",token:tk,gid:g&&g.id,gsecret:g&&g.s,name:guestName||"",photo:pref.photo}));
  ws.onclose=()=>{if(P)setTimeout(()=>connect().catch(()=>{}),Math.min(1000*2**retry++,10000));if(!done){done=true;rej({text:"Can’t reach the server. Check your connection."})}};
  ws.onmessage=e=>{const m=JSON.parse(e.data);skew=m.now?m.now-Date.now():skew;
-  if(m.t==="me"){P=m.profile;me=P.name;retry=0;if(pendingSetup){pendingSetup=false;$("sb").disabled=false;toast(editing?"Profile saved":"Welcome to Shadow Prime");go(editing?"profile":"home")}if(m.gid)ls("sp_g",JSON.stringify({id:m.gid,s:m.gsecret}));if(inChat&&room)ws.send(JSON.stringify({t:"join",room}));if(!done){done=true;res()}}
+  if(m.t==="me"){P=m.profile;me=P.name;retry=0;if(pendingSetup){pendingSetup=false;$("sb").disabled=false;toast(editing?"Profile saved":"Welcome to Shadow Prime");go(editing?"profile":"home")}if(m.gid)ls("sp_g",JSON.stringify({id:m.gid,s:m.gsecret}));if(inChat&&room)ws.send(JSON.stringify({t:"join",room}));if(P.onboarded){sendJ({t:"social_get"});if(dmCode)sendJ({t:"dm_open",code:dmCode})}if(!done){done=true;res()}}
   if(m.t==="info")toast(m.text);
-  if(m.t==="error"){if(m.code==="age"){ls("sp_underage","1");$("gg").disabled=true;$("gs").disabled=true;logout(m.text);return}if(m.code==="onboard"){go("setup");return}if(pendingSetup){pendingSetup=false;$("sue").textContent=m.text;$("sb").disabled=false;return}if(!done){done=true;P=null;ws.close();rej(m)}else if(m.code==="auth")logout("Your sign-in expired. Please sign in again.");else if(!inChat)$("je").textContent=m.text;else{$("ce").textContent=m.text;setTimeout(()=>$("ce").textContent="",3500)}}
+  if(m.t==="error"){if(m.code==="age"){ls("sp_underage","1");$("gg").disabled=true;$("gs").disabled=true;logout(m.text);return}if(m.code==="onboard"){go("setup");return}if(pendingSetup){pendingSetup=false;$("sue").textContent=m.text;$("sb").disabled=false;return}if(!done){done=true;P=null;ws.close();rej(m)}else if(m.code==="auth")logout("Your sign-in expired. Please sign in again.");else if(!inChat&&!dmCode)toast(m.text);else{$("ce").textContent=m.text;setTimeout(()=>$("ce").textContent="",3500)}}
   if(m.t==="joined"){me=m.name;room=m.room;$("rt").textContent="# "+m.room;$("log").innerHTML="";const h=m.history.filter(x=>!blocked.has(x.name));if(!h.length)empty();h.forEach(add)}
+  if(m.t==="social"){social=m;drawSocial()}
+  if(m.t==="found")showFound(m.user);
+  if(m.t==="dm"&&dmCode===m.code){partner={code:m.code,name:m.name,avatar:m.avatar};people[m.name]={av:m.avatar};$("rt").textContent=disp(m.name);$("log").innerHTML="";if(!m.history.length)empty();m.history.forEach(x=>add(dmShape(x),true))}
+  if(m.t==="dm_msg"){if(dmCode===m.code&&!$("chat").hidden)add(dmShape(m.msg),true);else if(m.msg.from!==P.code){unread.add(m.code);saveUnread();drawSocial();toast("New message")}}
+  if(m.t==="dm_cleared"&&dmCode===m.code){$("log").innerHTML="";empty()}
   if(m.t==="msg")add(m.msg);
   if(m.t==="gone"){const n=document.querySelector(`[data-id="${m.id}"]`);if(n){n.classList.add("gone");setTimeout(()=>{n.remove();if(!$("log").children.length)empty()},1500)}}
   if(m.t==="presence"){people={};$("cnt").textContent=m.users.length+" here";$("who").innerHTML="";m.users.forEach(u=>{people[u.name]=u;const li=document.createElement("li"),s=document.createElement("span");s.textContent=disp(u.name)+(u.name===me?" (you)":"");if(u.v){const d=document.createElement("i");d.className="vf";s.append(d)}li.append(avatar(u.name,u.av),s);$("who").append(li)})}
@@ -177,8 +185,8 @@ $("rooms").innerHTML=ROOMS.map(r=>`<li><button data-room="${r[0]}"><div class="d
 $("rooms").onclick=e=>{const b=e.target.closest("[data-room]");if(b)openRoom(b.dataset.room)};
 $("of").onsubmit=e=>{e.preventDefault();const r=slug($("rm").value);if(r)openRoom(r);else $("je").textContent="Pick a room name."};
 $("mn").onclick=e=>{e.stopPropagation();$("menu").hidden=!$("menu").hidden};$("lo").onclick=()=>logout("");
-$("fr").onclick=()=>toast("Friend requests arrive in the next update");
-$("fs").onsubmit=e=>{e.preventDefault();toast("Searching by code arrives in the next update. Share yours from here.")};
+$("fr").onclick=()=>go("requests");
+$("fs").onsubmit=e=>{e.preventDefault();const c=normCode($("fq").value);if(!c)return;if(c===P.code){toast("That’s your own code");return}$("fres").innerHTML="";sendJ({t:"find",code:c})};
 $("cp").onclick=async()=>{try{await navigator.clipboard.writeText(P.code);toast("Code copied")}catch{toast("Your code is "+P.code)}};
 function drawHome(){if(P)$("mycode").textContent=P.code;$("je").textContent=""}
 function drawProfile(){if(!P)return;const a=$("pav");a.replaceWith(Object.assign(avatar(P.name,P.avatar,"big"),{id:"pav"}));$("pn").textContent=disp(P.name);
@@ -190,14 +198,14 @@ $("t-photo").onchange=e=>{pref.photo=e.target.checked;savePref();toast("Applies 
 $("s-ttl").onchange=e=>{pref.ttl=e.target.value;savePref()};$("light").oninput=e=>{setLight(+e.target.value);ls("sp_light",e.target.value)};
 $("ub").onclick=()=>{blocked.clear();ls("sp_block","[]");$("ub").hidden=true;toast("Everyone unblocked")};
 // ---- chat ----
-function openRoom(r){room=r;inChat=true;$("ttl").value=pref.ttl;$("log").innerHTML="";$("cnt").textContent="0 here";go("chat");if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"join",room:r}))}
-$("cb").onclick=()=>{inChat=false;if(ws.readyState===1)ws.send(JSON.stringify({t:"leave"}));go("home")};
+function openRoom(r){dmCode=null;chatMode(false);room=r;inChat=true;$("ttl").value=pref.ttl;$("log").innerHTML="";$("cnt").textContent="0 here";go("chat");if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"join",room:r}))}
+$("cb").onclick=()=>{inChat=false;if(dmCode){dmCode=null;go("home");return}if(ws.readyState===1)ws.send(JSON.stringify({t:"leave"}));go("home")};
 $("cnt").onclick=()=>$("sheet").hidden=false;$("sheet").onclick=e=>{if(e.target.id==="sheet")$("sheet").hidden=true};
 function empty(){$("log").innerHTML='<div class="empty"><b>Nothing here yet.</b>Cast the first shadow. Pick a fade time to let it vanish for everyone.</div>'}
-function add(m){if(blocked.has(m.name))return;const l=$("log");l.querySelector(".empty")?.remove();const mine=m.name===me,w=document.createElement("div");w.dataset.id=m.id;w.dataset.author=m.name;w.className="w "+(mine?"me":"o");
- const d=document.createElement("div");d.className="msg";if(!mine){const b=document.createElement("b");b.textContent=disp(m.name);d.append(b)}
+function add(m,isDm){if(!isDm&&blocked.has(m.name))return;const l=$("log");l.querySelector(".empty")?.remove();const mine=m.name===me,w=document.createElement("div");w.dataset.id=m.id;w.dataset.author=m.name;w.className="w "+(mine?"me":"o");
+ const d=document.createElement("div");d.className="msg";if(!mine&&!isDm){const b=document.createElement("b");b.textContent=disp(m.name);d.append(b)}
  const p=document.createElement("span");p.textContent=m.text;const t=document.createElement("time");t.textContent=fmt(m.t);d.append(p,t);
- if(!mine){const a=document.createElement("div");a.className="act";const r=document.createElement("button"),k=document.createElement("button");r.textContent="Report";k.textContent="Block";
+ if(!mine&&!isDm){const a=document.createElement("div");a.className="act";const r=document.createElement("button"),k=document.createElement("button");r.textContent="Report";k.textContent="Block";
   r.onclick=ev=>{ev.stopPropagation();if(ws.readyState===1)ws.send(JSON.stringify({t:"report",id:m.id,author:m.name,text:m.text}));d.classList.remove("open")};
   k.onclick=ev=>{ev.stopPropagation();blocked.add(m.name);ls("sp_block",JSON.stringify([...blocked]));Q(".w").forEach(x=>{if(x.dataset.author===m.name)x.remove()});toast("Blocked "+disp(m.name));if(!l.children.length)empty()};
   a.append(r,k);d.append(a);d.onclick=()=>d.classList.toggle("open")}
@@ -205,9 +213,35 @@ function add(m){if(blocked.has(m.name))return;const l=$("log");l.querySelector("
  if(mine)w.append(d);else w.append(avatar(m.name,(people[m.name]||{}).av),d);l.append(w);l.scrollTop=l.scrollHeight}
 function drawTyp(){const now=Date.now(),n=Object.keys(typShow).filter(k=>now-typShow[k]<2500).map(disp);$("typ").textContent=n.length?n.join(", ")+(n.length>1?" are":" is")+" lurking…":"";if(n.length)setTimeout(drawTyp,2600)}
 function send(){const v=$("tx").value.trim();if(!v){$("ce").textContent="Nothing to cast yet.";return}if(!ws||ws.readyState!==1){$("ce").textContent="Not connected. Retrying…";return}
- $("ce").textContent="";ws.send(JSON.stringify({t:"msg",text:v,ttl:+$("ttl").value}));$("tx").value=""}
+ $("ce").textContent="";ws.send(JSON.stringify(dmCode?{t:"dm_send",code:dmCode,text:v,ttl:+$("ttl").value}:{t:"msg",text:v,ttl:+$("ttl").value}));$("tx").value=""}
 $("sd").onclick=send;$("tx").onkeydown=e=>{if(e.key==="Enter")send()};
-$("tx").oninput=()=>{const n=Date.now();if(n-typT>1500&&ws.readyState===1){typT=n;ws.send(JSON.stringify({t:"typing"}))}};
+$("tx").oninput=()=>{if(dmCode)return;const n=Date.now();if(n-typT>1500&&ws.readyState===1){typT=n;ws.send(JSON.stringify({t:"typing"}))}};
+// ---- friends and direct chats ----
+const saveUnread=()=>ls("sp_unread",JSON.stringify([...unread])),sendJ=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))},
+ normCode=s=>{s=s.trim().toUpperCase().replace(/\s/g,"");return s&&!s.startsWith("SP-")?"SP-"+s:s},
+ dmShape=x=>({id:x.id,name:x.from===P.code?me:partner.name,text:x.text,t:x.t,exp:x.exp});
+function chatMode(dm){$("cnt").hidden=dm;$("dmm").hidden=!dm;$("sheet").hidden=true;$("dmenu").hidden=true}
+function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
+function drawSocial(){const n=social.incoming.length;$("fb").hidden=!n;$("fb").textContent=n;$("nochats").hidden=social.friends.length>0;const ul=$("chats");ul.innerHTML="";
+ social.friends.forEach(f=>{const li=el("li"),b=el("button"),d=el("div"),nm=el("b",0,disp(f.name)),sp=el("span",0,f.last?(f.last.mine?"You: ":"")+f.last.text:"Say hello");
+  if(f.online)nm.append(el("i","vf"));if(unread.has(f.code))sp.style.color="var(--a)";d.append(nm,sp);b.append(avatar(f.name,f.avatar),d);b.onclick=()=>openDm(f.code);li.append(b);ul.append(li)});
+ if(!$("requests").hidden)drawRequests()}
+function drawRequests(){const box=$("reqs");box.innerHTML="";
+ const sec=(title,list,btns)=>{if(!list.length)return;box.append(el("h3","sec",title));const ul=el("ul","rooms");
+  list.forEach(u=>{const li=el("li"),w=el("div","rq"),t=el("div");t.style.flex="1";const nm=el("b",0,disp(u.name));nm.style.display="block";t.append(nm,el("span","mute",u.code));w.append(avatar(u.name,u.avatar),t);
+   btns.forEach(([label,fn,ghost])=>{const b=el("button","btn sm"+(ghost?" ghost":""),label);b.onclick=()=>fn(u);w.append(b)});li.append(w);ul.append(li)});box.append(ul)};
+ sec("Waiting for you",social.incoming,[["Accept",u=>sendJ({t:"friend_respond",code:u.code,accept:true})],["Decline",u=>sendJ({t:"friend_respond",code:u.code,accept:false}),1]]);
+ sec("Sent by you",social.outgoing,[["Cancel",u=>sendJ({t:"friend_respond",code:u.code,accept:false}),1]]);
+ if(!social.incoming.length&&!social.outgoing.length)box.append(el("div","soonbox","No requests right now. Add a friend from the home screen using their code."))}
+function showFound(u){const box=$("fres");box.innerHTML="";const w=el("div","card");w.style.marginBottom="16px";const info=el("div"),nm=el("b",0,disp(u.name));info.style.flex="1";nm.style.cssText="display:block;font:700 15px var(--disp);letter-spacing:0";info.append(nm,el("span","mute",u.code));
+ const st=u.status,b=el("button","btn sm",st==="none"?"Add friend":st==="friends"?"Open chat":st==="sent"?"Request sent":"Accept");b.disabled=st==="sent";
+ b.onclick=()=>{box.innerHTML="";if(st==="friends")openDm(u.code);else sendJ(st==="incoming"?{t:"friend_respond",code:u.code,accept:true}:{t:"friend_add",code:u.code})};w.append(avatar(u.name,u.avatar),info,b);box.append(w)}
+function openDm(code){dmCode=code;inChat=false;room="";partner=social.friends.find(f=>f.code===code)||{code,name:"Friend"};unread.delete(code);saveUnread();drawSocial();$("rt").textContent=disp(partner.name);$("ttl").value=pref.ttl;$("log").innerHTML="";chatMode(true);go("chat");sendJ({t:"dm_open",code})}
+$("dmm").onclick=e=>{e.stopPropagation();$("dmenu").hidden=!$("dmenu").hidden};
+$("dmenu").onclick=e=>{const b=e.target.closest("button");if(!b)return;$("dmenu").hidden=true;const a=b.dataset.a;if(!a){toast("Coming soon");return}
+ if(a==="report")sendJ({t:"dm_report",code:dmCode});
+ if(a==="clear"&&confirm("Clear this chat for both of you?"))sendJ({t:"dm_clear",code:dmCode});
+ if(a==="block"&&confirm("Block "+disp(partner.name)+"? You will no longer be friends.")){sendJ({t:"block",code:dmCode});dmCode=null;go("home")}};
 // ---- profile setup ----
 function shrink(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d"),m=Math.min(i.width,i.height);x.drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,256,256);let q=.85,d=c.toDataURL("image/jpeg",q);while(d.length>56000&&q>.4){q-=.1;d=c.toDataURL("image/jpeg",q)}URL.revokeObjectURL(i.src);res(d)};i.onerror=rej;i.src=URL.createObjectURL(f)})}
 function showAv(url){const a=$("su-av");a.className="av big";a.innerHTML="";if(url){const i=new Image();i.src=url;i.alt="";a.append(i)}else a.textContent=(($("su-name").value||P.name).replace(/^~/,"")[0]||"?").toUpperCase()}
