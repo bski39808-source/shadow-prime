@@ -66,7 +66,7 @@ form.col{display:grid;gap:12px;padding-top:30px}
 #cnt{all:unset;cursor:pointer;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);padding:8px}#cnt::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--a);margin-right:8px;animation:pulse 2s infinite}
 #log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 16px 8px;display:flex;flex-direction:column;gap:16px}
 .w{display:flex;gap:10px;align-items:flex-end;max-width:86%;animation:rise .4s ease-out both;transition:opacity 1.4s,transform 1.4s,filter 1.4s}.w.me{align-self:flex-end;margin-right:-4px}.w.o{align-self:flex-start}.w.gone{opacity:0;transform:translateY(-8px) scale(.97);filter:blur(6px)}
-.msg{position:relative;min-width:0;padding:10px 14px 12px;border-radius:12px;word-break:break-word;overflow:hidden;box-shadow:var(--lx) var(--ly) 0 rgba(var(--sh),var(--sa)),calc(var(--lx)*2.2) calc(var(--ly)*2.2) 28px rgba(var(--sh),calc(var(--sa)*.8))}
+.msg{position:relative;min-width:0;padding:10px 30px 12px 14px;border-radius:12px;word-break:break-word;overflow:hidden;box-shadow:var(--lx) var(--ly) 0 rgba(var(--sh),var(--sa)),calc(var(--lx)*2.2) calc(var(--ly)*2.2) 28px rgba(var(--sh),calc(var(--sa)*.8))}
 .o .msg{background:var(--glass);border:1px solid var(--line);cursor:pointer}.me .msg{background:var(--grad);color:var(--me-ink)}
 .msg b{display:block;font:500 10.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--a)}.msg time{display:block;font-size:10px;opacity:.55;margin-top:3px}
 .act{display:none;gap:14px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}.msg.open .act{display:flex}.act button{all:unset;cursor:pointer;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}.act button:hover{color:#f0937a}
@@ -103,6 +103,13 @@ form.col{display:grid;gap:12px;padding-top:30px}
 .pic{display:block;max-width:100%;width:240px;border-radius:8px;cursor:zoom-in}
 #lb{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.92);display:grid;place-items:center;cursor:zoom-out}#lb img{max-width:96vw;max-height:90vh;border-radius:8px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.grid button{all:unset;cursor:pointer;display:grid;place-items:center;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--glass)}.grid svg{width:44px;height:44px}
+.mm{all:unset;position:absolute;top:6px;right:6px;width:22px;height:22px;display:grid;place-items:center;border-radius:50%;cursor:pointer;opacity:.6}.mm:hover{opacity:1;background:rgba(255,255,255,.14)}.mm svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round}
+.msg.stk .mm{top:0;right:-8px;color:var(--ink)}.msg.blurred>:not(.mm){filter:blur(9px);user-select:none;pointer-events:none}
+#mpop{position:fixed;right:auto;top:0;left:0;z-index:65;min-width:150px}#mpop em{color:var(--a)}
+.edit{display:flex;gap:6px;margin-top:2px}.edit input{padding:6px 8px;min-width:0;flex:1;font-size:13px;border-radius:8px}.edit .btn{height:30px;padding:0 10px;font-size:10px}
+#tbtn{flex-direction:column;gap:0}#tbtn svg{width:18px;height:18px}#tbtn b{font:600 9px var(--mono);line-height:1;margin-top:1px}#tbtn.on{color:var(--a);border:1px solid var(--line)}#tmenu{left:auto;right:58px;min-width:110px}
+.skimg{width:110px;height:110px;object-fit:contain;display:block}.grid button{position:relative}.grid .rmstk{position:absolute;top:2px;right:4px;font-size:14px;color:var(--mute);line-height:1}.grid .addstk{font:300 30px var(--disp);color:var(--a)}.grid img{width:44px;height:44px;object-fit:contain}
+.tagc{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--a);border:1px solid var(--line);border-radius:99px;padding:3px 9px;white-space:nowrap}.rows .rd b{display:block;font-weight:600;text-align:left;word-break:normal}.rows .rd small{display:block;text-align:left}
 #toast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:12px;opacity:0;pointer-events:none;transition:.3s;z-index:60;max-width:88vw;text-align:center}#toast.on{opacity:1;transform:translate(-50%,0)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
@@ -127,7 +134,7 @@ form.col{display:grid;gap:12px;padding-top:30px}
  <div class="brandcol"><h2 class="mark">Shadow <em>Prime</em></h2><span class="tag">Chat · Connect · Belong</span></div><div class="acts">
  <button class="ib" id="fr" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg><span class="badge" id="fb" hidden>0</span></button>
  <button class="ib av-btn" id="mn" aria-label="Menu"><span id="havw"></span></button></div>
- <div class="menu" id="menu" hidden><button data-go="settings">Settings</button><button data-go="profile">Profile</button><button data-soon>Group creation <em>Soon</em></button><button data-soon>LearnXD <em>Soon</em></button><button id="lo">Log out</button></div></header>
+ <div class="menu" id="menu" hidden><button data-go="settings">Settings</button><button data-go="profile">Profile</button><button data-soon>Group creation <em>Soon</em></button><button data-soon>LearnXD <em>Soon</em></button><button data-go="roadmap">What’s coming</button><button id="lo">Log out</button></div></header>
  <div class="body"><div class="wb"><span class="wl">Welcome back,</span><b id="wname">…</b><span class="chip"><i class="vf"></i>Online</span></div>
  <form id="fs" class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="fq" placeholder="Search, or type a friend code" aria-label="Search or friend code" autocapitalize="characters" enterkeyhint="search"></form>
  <div class="tabs" id="tabs"><button data-tab="chats" class="on">Chats</button><button data-tab="friends">Friends</button><button data-tab="rooms">Rooms</button><button data-tab="requests">Requests<span class="badge" id="rb" hidden>0</span></button></div>
@@ -149,6 +156,19 @@ form.col{display:grid;gap:12px;padding-top:30px}
  <div><span>Privacy policy</span><a href="/privacy">Read</a></div></div>
  <h3 class="sec">Chat</h3><div class="rows"><div><span>Default fade time</span><select id="s-ttl" aria-label="Default fade time"><option value="0">Stays</option><option value="20">20 seconds</option><option value="60">1 minute</option><option value="300">5 minutes</option></select></div>
  <div><span>Light source</span><input id="light" type="range" min="-100" max="100" value="45" aria-label="Light source"></div></div></div></section>
+<section class="scr" id="roadmap" hidden><header class="bar"><button class="ib back" data-go="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>What’s coming</h2></header>
+ <div class="body"><p class="mute" style="margin:0 0 14px">Here is what we are building. The order can change as people try the app.</p>
+ <h3 class="sec" style="margin-top:8px">Next</h3><div class="rows">
+ <div><span class="rd"><b>Group chats</b><small>Named groups, a member list, add friends to a group</small></span><em class="tagc">Next</em></div>
+ <div><span class="rd"><b>Allow friend requests</b><small>The privacy setting will really block requests</small></span><em class="tagc">Next</em></div></div>
+ <h3 class="sec">Planned</h3><div class="rows">
+ <div><span class="rd"><b>Video messages</b><small>Send short clips in chats</small></span><em class="tagc">Planned</em></div>
+ <div><span class="rd"><b>Push notifications</b><small>Know about a message when the app is closed</small></span><em class="tagc">Planned</em></div>
+ <div><span class="rd"><b>Explore</b><small>Find public rooms and new people</small></span><em class="tagc">Planned</em></div>
+ <div><span class="rd"><b>Encrypted chats</b><small>Only you and your friend can read them</small></span><em class="tagc">Planned</em></div>
+ <div><span class="rd"><b>Photos in a proper store</b><small>Faster, with room to grow</small></span><em class="tagc">Planned</em></div></div>
+ <h3 class="sec">Ideas</h3><div class="rows">
+ <div><span class="rd"><b>LearnXD</b><small>Learning inside the app</small></span><em class="tagc">Idea</em></div></div></div></section>
 <section class="scr" id="setup" hidden><header class="bar"><button class="ib back" id="sx" aria-label="Back" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="sh">Set up your profile</h2></header>
  <div class="body"><form id="sf2" class="col" style="padding-top:4px">
  <label class="avpick" for="su-file" aria-label="Choose a profile photo"><div class="av big" id="su-av"></div><span class="plus">+</span></label><input id="su-file" type="file" accept="image/*" hidden>
@@ -162,11 +182,11 @@ form.col{display:grid;gap:12px;padding-top:30px}
 <section class="scr" id="chat" hidden><header class="bar"><button class="ib back" id="cb" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="rt"></h2><button id="cnt">0 here</button><button class="ib" id="dmm" aria-label="Chat menu" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button><div class="menu" id="dmenu" hidden><button data-a="block">Block</button><button data-a="report">Report</button><button data-a="clear">Clear chat</button><button>Encrypt <em>Soon</em></button><button>Add to group <em>Soon</em></button></div></header>
  <div id="log" aria-live="polite"></div><div id="typ"></div>
  <div class="comp"><div class="menu up" id="amenu" hidden><button id="a-pic">Pictures</button><button id="a-stk">Stickers</button><button id="a-poll">Poll</button><button data-soon>Videos <em>Soon</em></button></div><div class="row"><button class="ib" id="att" type="button" aria-label="Attach"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><input id="pf" type="file" accept="image/*" hidden><input id="tx" maxlength="500" placeholder="Say something into the dark…" aria-label="Message" autocomplete="off">
- <select id="ttl" aria-label="Vanish after"><option value="0">Stays</option><option value="20">20s</option><option value="60">1m</option><option value="300">5m</option></select><button class="btn" id="sd">Send</button></div><p class="err" id="ce" role="alert"></p></div>
+ <select id="ttl" hidden aria-label="Vanish after"><option value="0">Stays</option><option value="20">20s</option><option value="60">1m</option><option value="300">5m</option></select><button class="ib" id="tbtn" type="button" aria-label="Fade timer"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><b id="tlab">off</b></button><div class="menu up" id="tmenu" hidden><button data-v="20">20 s</button><button data-v="60">1 m</button><button data-v="300">5 m</button><button data-v="0">Stay</button></div><button class="btn" id="sd">Send</button></div><p class="err" id="ce" role="alert"></p></div>
  <div id="sheet" hidden><div><div class="lab">In the room</div><ul id="who"></ul><button class="btn sm" id="inv" style="margin-top:14px;width:100%">Invite friends</button><div id="invl" hidden></div></div></div>
- <div id="tray" hidden><div><div class="lab">Stickers</div><div class="grid" id="grid"></div></div></div>
+ <div id="tray" hidden><div><div class="lab">My stickers · saved on this phone</div><div class="grid" id="mygrid"></div><input id="sk" type="file" accept="image/*" hidden><div class="lab" style="margin-top:16px">Stickers</div><div class="grid" id="grid"></div></div></div>
  <div id="pollf" hidden><div><div class="lab">New poll</div><input id="pq" maxlength="120" placeholder="Ask a question" aria-label="Poll question"><input class="po1" maxlength="40" placeholder="Option 1" aria-label="Option 1"><input class="po1" maxlength="40" placeholder="Option 2" aria-label="Option 2"><input class="po1" maxlength="40" placeholder="Option 3 (optional)" aria-label="Option 3"><input class="po1" maxlength="40" placeholder="Option 4 (optional)" aria-label="Option 4"><button class="btn" id="psend" type="button">Send poll</button><button class="btn ghost" id="pcancel" type="button">Cancel</button><p class="err" id="pe" role="alert"></p></div></div></section>
-</div><div id="lb" hidden><img alt=""></div><div id="toast" role="status"></div>
+</div><div class="menu" id="mpop" hidden></div><div id="lb" hidden><img alt=""></div><div id="toast" role="status"></div>
 <script>
 (()=>{const $=i=>document.getElementById(i),Q=s=>document.querySelectorAll(s),root=document.documentElement;
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);v===null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}return null}
@@ -176,8 +196,8 @@ const slug=s=>s.trim().toLowerCase().replace(/[^a-z0-9-]/g,""),fmt=t=>new Date(t
  disp=n=>n.startsWith("~")?n.slice(1)+" · guest":n,toast=t=>{const e=$("toast");e.textContent=t;e.className="on";clearTimeout(toast.t);toast.t=setTimeout(()=>e.className="",2800)};
 const setLight=v=>{const x=v/100;root.style.setProperty("--lx",(x*14).toFixed(1)+"px");root.style.setProperty("--ly",(13-Math.abs(x)*4).toFixed(1)+"px")};
 setLight(+(ls("sp_light")||45));
-function go(n){Q(".scr").forEach(s=>s.hidden=s.id!==n);$("menu").hidden=true;if(n==="profile")drawProfile();if(n==="settings")drawSettings();$("dmenu").hidden=true;$("amenu").hidden=true;if(n==="home")drawHome();if(n==="setup")drawSetup()}
-document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g)go(g.dataset.go);if(e.target.closest("[data-soon]")){toast("Coming soon");$("menu").hidden=true}if(!e.target.closest("#menu,#mn,#dmenu,#dmm,#amenu,#att")){$("menu").hidden=true;$("dmenu").hidden=true;$("amenu").hidden=true}});
+function go(n){Q(".scr").forEach(s=>s.hidden=s.id!==n);$("menu").hidden=true;if(n==="profile")drawProfile();if(n==="settings")drawSettings();$("dmenu").hidden=true;$("amenu").hidden=true;$("tmenu").hidden=true;$("mpop").hidden=true;if(n==="home")drawHome();if(n==="setup")drawSetup()}
+document.addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g)go(g.dataset.go);if(e.target.closest("[data-soon]")){toast("Coming soon");$("menu").hidden=true}if(!e.target.closest("#menu,#mn,#dmenu,#dmm,#amenu,#att,#tmenu,#tbtn,#mpop,.mm")){$("menu").hidden=true;$("dmenu").hidden=true;$("amenu").hidden=true;$("tmenu").hidden=true;$("mpop").hidden=true}});
 // sign-in tokens come back in the URL hash after Google
 if(location.hash.includes("access_token")){const p=new URLSearchParams(location.hash.slice(1));ls("sp_auth",JSON.stringify({a:p.get("access_token"),r:p.get("refresh_token"),e:Date.now()+(+p.get("expires_in")||3600)*1000}));history.replaceState(null,"",location.pathname)}
 const hashErr=location.hash.includes("error_description")?new URLSearchParams(location.hash.slice(1)).get("error_description"):"";if(hashErr)history.replaceState(null,"",location.pathname);
@@ -196,6 +216,7 @@ function connect(guestName){return new Promise(async(res,rej)=>{let done=false;c
   if(m.t==="joined"){Object.assign(pollState,m.votes||{});me=m.name;room=m.room;$("rt").textContent="# "+m.room;$("log").innerHTML="";const h=m.history.filter(x=>!blocked.has(x.name));if(!h.length)empty();h.forEach(add)}
   if(m.t==="social"){const old=(social.invites||[]).length;social=Object.assign({invites:[]},m);if(social.invites.length>old)toast("You have a new room invite");drawSocial()}
   if(m.t==="found")showFound(m.user);
+  if(m.t==="edited"){const n=document.querySelector(`[data-id="${m.id}"]`);if(n){const sp=n.querySelector(".msg>span"),tm=n.querySelector(".msg>time"),d=n.querySelector(".msg");if(sp)sp.textContent=m.text;if(tm)tm.textContent=(d.dataset.t0||"")+" · edited"}}
   if(m.t==="poll"){pollState[m.id]=Object.assign(pollState[m.id]||{mine:-1},{c:m.counts});paintPoll(m.id)}
   if(m.t==="dm"&&dmCode===m.code){Object.assign(pollState,m.votes||{});partner={code:m.code,name:m.name,avatar:m.avatar};people[m.name]={av:m.avatar};$("rt").textContent=disp(m.name);$("log").innerHTML="";if(!m.history.length)empty();m.history.forEach(x=>add(dmShape(x),true))}
   if(m.t==="dm_msg"){if(dmCode===m.code&&!$("chat").hidden)add(dmShape(m.msg),true);else if(m.msg.from!==P.code){unread.add(m.code);saveUnread();drawSocial();toast("New message")}}
@@ -229,21 +250,18 @@ $("t-photo").onchange=e=>{pref.photo=e.target.checked;savePref();toast("Applies 
 $("s-ttl").onchange=e=>{pref.ttl=e.target.value;savePref()};$("light").oninput=e=>{setLight(+e.target.value);ls("sp_light",e.target.value)};
 $("ub").onclick=()=>{blocked.clear();ls("sp_block","[]");$("ub").hidden=true;toast("Everyone unblocked")};
 // ---- chat ----
-function openRoom(r){dmCode=null;chatMode(false);room=r;inChat=true;$("ttl").value=pref.ttl;$("log").innerHTML="";$("cnt").textContent="0 here";go("chat");if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"join",room:r}))}
+function openRoom(r){dmCode=null;chatMode(false);room=r;inChat=true;$("ttl").value=pref.ttl;ttlLabel();$("log").innerHTML="";$("cnt").textContent="0 here";go("chat");if(ws&&ws.readyState===1)ws.send(JSON.stringify({t:"join",room:r}))}
 $("cb").onclick=()=>{inChat=false;if(dmCode){dmCode=null;go("home");return}if(ws.readyState===1)ws.send(JSON.stringify({t:"leave"}));go("home")};
 $("cnt").onclick=()=>$("sheet").hidden=false;$("sheet").onclick=e=>{if(e.target.id==="sheet")$("sheet").hidden=true};
 function empty(){$("log").innerHTML='<div class="empty"><b>Nothing here yet.</b>Cast the first shadow. Pick a fade time to let it vanish for everyone.</div>'}
 function add(m,isDm){if(!isDm&&blocked.has(m.name))return;const l=$("log");l.querySelector(".empty")?.remove();const mine=m.name===me,w=document.createElement("div");w.dataset.id=m.id;w.dataset.author=m.name;w.className="w "+(mine?"me":"o");
  const d=document.createElement("div");d.className="msg";if(!mine&&!isDm){const b=document.createElement("b");b.textContent=disp(m.name);d.append(b)}
  let p;if(m.kind==="image"){p=new Image();p.className="pic";p.alt="Photo";p.loading="lazy";p.src="/m/"+m.id+".jpg";p.onclick=()=>{$("lb").querySelector("img").src=p.src;$("lb").hidden=false}}
- else if(m.kind==="sticker"){p=el("div");p.innerHTML=stk(m.data);d.classList.add("stk")}
+ else if(m.kind==="sticker"){d.classList.add("stk");if(m.data===m.id){p=new Image();p.className="skimg";p.alt="Sticker";p.src="/m/"+m.id+".jpg"}else{p=el("div");p.innerHTML=stk(m.data)}}
  else if(m.kind==="poll"){p=pollEl(m)}
  else{p=document.createElement("span");p.textContent=m.text}
- const t=document.createElement("time");t.textContent=fmt(m.t);d.append(p,t);
- if(!mine&&!isDm){const a=document.createElement("div");a.className="act";const r=document.createElement("button"),k=document.createElement("button");r.textContent="Report";k.textContent="Block";
-  r.onclick=ev=>{ev.stopPropagation();if(ws.readyState===1)ws.send(JSON.stringify({t:"report",id:m.id,author:m.name,text:m.text}));d.classList.remove("open")};
-  k.onclick=ev=>{ev.stopPropagation();blocked.add(m.name);ls("sp_block",JSON.stringify([...blocked]));Q(".w").forEach(x=>{if(x.dataset.author===m.name)x.remove()});toast("Blocked "+disp(m.name));if(!l.children.length)empty()};
-  a.append(r,k);d.append(a);d.onclick=()=>d.classList.toggle("open")}
+ const t=document.createElement("time");t.textContent=fmt(m.t)+(m.edited?" · edited":"");d.dataset.t0=fmt(m.t);d.append(p,t);
+ msgMenu(m,mine,!!isDm,d,p);
  if(m.exp){const left=m.exp-(Date.now()+skew);if(left<=0)return;const bar=document.createElement("div");bar.className="bar2";bar.style.animationDuration=left+"ms";d.append(bar)}
  if(mine)w.append(d);else w.append(avatar(m.name,(people[m.name]||{}).av),d);l.append(w);l.scrollTop=l.scrollHeight}
 function drawTyp(){const now=Date.now(),n=Object.keys(typShow).filter(k=>now-typShow[k]<2500).map(disp);$("typ").textContent=n.length?n.join(", ")+(n.length>1?" are":" is")+" lurking…":"";if(n.length)setTimeout(drawTyp,2600)}
@@ -254,7 +272,7 @@ $("tx").oninput=()=>{if(dmCode)return;const n=Date.now();if(n-typT>1500&&ws.read
 // ---- friends and direct chats ----
 const saveUnread=()=>ls("sp_unread",JSON.stringify([...unread])),sendJ=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o))},
  normCode=s=>{s=s.trim().toUpperCase().replace(/\s/g,"");return s&&!s.startsWith("SP-")?"SP-"+s:s},
- dmShape=x=>({id:x.id,name:x.from===P.code?me:partner.name,text:x.text,t:x.t,exp:x.exp,kind:x.kind,data:x.data});
+ dmShape=x=>({id:x.id,name:x.from===P.code?me:partner.name,text:x.text,t:x.t,exp:x.exp,kind:x.kind,data:x.data,edited:x.edited});
 function chatMode(dm){$("cnt").hidden=dm;$("dmm").hidden=!dm;$("sheet").hidden=true;$("dmenu").hidden=true}
 function el(tag,cls,txt){const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined)e.textContent=txt;return e}
 function drawSocial(){const n=social.incoming.length+(social.invites||[]).length;["fb","rb","nb"].forEach(i=>{$(i).hidden=!n;$(i).textContent=n});
@@ -278,7 +296,7 @@ function drawRequests(){const box=$("reqs");box.innerHTML="";
 function showFound(u){const box=$("fres");box.innerHTML="";const w=el("div","card");w.style.marginBottom="16px";const info=el("div"),nm=el("b",0,disp(u.name));info.style.flex="1";nm.style.cssText="display:block;font:700 15px var(--disp);letter-spacing:0";info.append(nm,el("span","mute",u.code));
  const st=u.status,b=el("button","btn sm",st==="none"?"Add friend":st==="friends"?"Open chat":st==="sent"?"Request sent":"Accept");b.disabled=st==="sent";
  b.onclick=()=>{box.innerHTML="";if(st==="friends")openDm(u.code);else sendJ(st==="incoming"?{t:"friend_respond",code:u.code,accept:true}:{t:"friend_add",code:u.code})};w.append(avatar(u.name,u.avatar),info,b);box.append(w)}
-function openDm(code){dmCode=code;inChat=false;room="";partner=social.friends.find(f=>f.code===code)||{code,name:"Friend"};unread.delete(code);saveUnread();drawSocial();$("rt").textContent=disp(partner.name);$("ttl").value=pref.ttl;$("log").innerHTML="";chatMode(true);go("chat");sendJ({t:"dm_open",code})}
+function openDm(code){dmCode=code;inChat=false;room="";partner=social.friends.find(f=>f.code===code)||{code,name:"Friend"};unread.delete(code);saveUnread();drawSocial();$("rt").textContent=disp(partner.name);$("ttl").value=pref.ttl;ttlLabel();$("log").innerHTML="";chatMode(true);go("chat");sendJ({t:"dm_open",code})}
 $("dmm").onclick=e=>{e.stopPropagation();$("dmenu").hidden=!$("dmenu").hidden};
 $("dmenu").onclick=e=>{const b=e.target.closest("button");if(!b)return;$("dmenu").hidden=true;const a=b.dataset.a;if(!a){toast("Coming soon");return}
  if(a==="report")sendJ({t:"dm_report",code:dmCode});
@@ -301,13 +319,39 @@ function paintPoll(id){const st=pollState[id];if(!st)return;const tot=st.c.reduc
  Q(`[data-poll="${id}"]`).forEach(box=>{box.querySelectorAll(".po").forEach((b,i)=>{const pc=tot?Math.round(st.c[i]/tot*100):0;b.querySelector(".pbar").style.width=pc+"%";b.querySelector("em").textContent=pc+"%";b.classList.toggle("sel",st.mine===i)});box.querySelector("small").textContent=tot+(tot===1?" vote":" votes")})}
 function shrinkBig(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{let max=1000,q=.78,d;for(let n=0;n<10;n++){const sc=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*sc);c.height=Math.round(i.height*sc);c.getContext("2d").drawImage(i,0,0,c.width,c.height);d=c.toDataURL("image/jpeg",q);if(d.length<=150000)break;q-=.08;if(q<.45){q=.7;max*=.8}}URL.revokeObjectURL(i.src);d.length<=190000?res(d):rej()};i.onerror=rej;i.src=URL.createObjectURL(f)})}
 $("att").onclick=e=>{e.stopPropagation();$("amenu").hidden=!$("amenu").hidden};
-$("a-pic").onclick=()=>{$("amenu").hidden=true;$("pf").click()};$("a-stk").onclick=()=>{$("amenu").hidden=true;$("tray").hidden=false};$("a-poll").onclick=()=>{$("amenu").hidden=true;$("pe").textContent="";$("pollf").hidden=false;$("pq").focus()};
+$("a-pic").onclick=()=>{$("amenu").hidden=true;$("pf").click()};$("a-stk").onclick=()=>{$("amenu").hidden=true;drawTray();$("tray").hidden=false};$("a-poll").onclick=()=>{$("amenu").hidden=true;$("pe").textContent="";$("pollf").hidden=false;$("pq").focus()};
 $("pf").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{sendMsg({kind:"image",data:await shrinkBig(f)})}catch{toast("That picture couldn’t be sent. Try another.")}};
 $("grid").onclick=e=>{const b=e.target.closest("[data-k]");if(b&&sendMsg({kind:"sticker",data:b.dataset.k}))$("tray").hidden=true};
 $("tray").onclick=e=>{if(e.target.id==="tray")$("tray").hidden=true};$("pollf").onclick=e=>{if(e.target.id==="pollf")$("pollf").hidden=true};$("pcancel").onclick=()=>$("pollf").hidden=true;
 $("psend").onclick=()=>{const q=$("pq").value.trim(),o=[...Q(".po1")].map(i=>i.value.trim()).filter(Boolean);if(!q||o.length<2){$("pe").textContent="Add a question and at least two options.";return}
  if(sendMsg({kind:"poll",q,o})){$("pollf").hidden=true;$("pq").value="";Q(".po1").forEach(i=>i.value="")}};
 $("lb").onclick=()=>$("lb").hidden=true;
+// ---- message menu, timer dot, my stickers ----
+const DOTS='<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
+function msgMenu(m,mine,isDm,d,p){const b=el("button","mm");b.type="button";b.setAttribute("aria-label","Message menu");b.innerHTML=DOTS;d.append(b);
+ b.onclick=e=>{e.stopPropagation();const pop=$("mpop");pop.innerHTML="";const add=(label,fn)=>{const x=el("button",0,label);x.onclick=ev=>{ev.stopPropagation();pop.hidden=true;fn()};pop.append(x)};
+  const text=m.kind==="image"||m.kind==="sticker"?"":m.text;
+  if(text)add("Copy",async()=>{try{await navigator.clipboard.writeText(text);toast("Copied")}catch{toast("Couldn’t copy")}});
+  if(mine&&!m.kind)add("Edit",()=>startEdit(m,d,p,isDm));
+  if(mine)add("Delete",()=>{if(confirm("Delete this message for everyone?"))sendJ(isDm?{t:"dm_delete",code:dmCode,id:m.id}:{t:"msg_delete",id:m.id})});
+  add(d.classList.contains("blurred")?"Unblur":"Blur",()=>d.classList.toggle("blurred"));
+  if(!mine&&isDm)add("Report",()=>sendJ({t:"dm_report",code:dmCode}));
+  if(!mine&&!isDm){add("Report",()=>sendJ({t:"report",id:m.id,author:m.name,text:m.text}));add("Block",()=>{blocked.add(m.name);ls("sp_block",JSON.stringify([...blocked]));Q(".w").forEach(x=>{if(x.dataset.author===m.name)x.remove()});toast("Blocked "+disp(m.name))})}
+  pop.hidden=false;const r=b.getBoundingClientRect();pop.style.top=Math.max(8,Math.min(r.bottom+4,innerHeight-pop.offsetHeight-8))+"px";pop.style.left=Math.max(8,Math.min(r.right-pop.offsetWidth,innerWidth-pop.offsetWidth-8))+"px"}}
+function startEdit(m,d,p,isDm){const box=el("div","edit"),inp=document.createElement("input");inp.value=m.text;inp.maxLength=500;const ok=el("button","btn sm","Save"),no=el("button","btn ghost sm","Cancel");ok.type=no.type="button";
+ const done=()=>{box.remove();p.hidden=false};no.onclick=done;
+ ok.onclick=()=>{const t=inp.value.trim();if(!t||t===m.text){done();return}sendJ(isDm?{t:"dm_edit",code:dmCode,id:m.id,text:t}:{t:"msg_edit",id:m.id,text:t});m.text=t;done()};
+ inp.onkeydown=e=>{if(e.key==="Enter")ok.click()};box.append(inp,ok,no);p.hidden=true;p.after(box);inp.focus()}
+function ttlLabel(){const v=$("ttl").value;$("tlab").textContent=v==="20"?"20s":v==="60"?"1m":v==="300"?"5m":"off";$("tbtn").classList.toggle("on",v!=="0")}
+$("tbtn").onclick=e=>{e.stopPropagation();$("tmenu").hidden=!$("tmenu").hidden};
+$("tmenu").onclick=e=>{const b=e.target.closest("[data-v]");if(!b)return;$("ttl").value=b.dataset.v;ttlLabel();$("tmenu").hidden=true;toast(b.dataset.v==="0"?"Messages will stay":"Messages fade after "+b.textContent)};ttlLabel();
+let myStk=[];try{myStk=JSON.parse(ls("sp_stk")||"[]")}catch{}
+function drawTray(){const g=$("mygrid");g.innerHTML="";const a=el("button","addstk","+");a.type="button";a.setAttribute("aria-label","Make a sticker from a picture");a.onclick=()=>$("sk").click();g.append(a);
+ myStk.forEach((dURL,i)=>{const b=el("button");b.type="button";const im=new Image();im.src=dURL;im.alt="My sticker";const x=el("span","rmstk","×");x.onclick=ev=>{ev.stopPropagation();myStk.splice(i,1);ls("sp_stk",JSON.stringify(myStk));drawTray()};b.append(im,x);b.onclick=()=>{if(sendMsg({kind:"sticker",data:dURL}))$("tray").hidden=true};g.append(b)})}
+function makeSticker(f){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>{let S=256,d;for(let n=0;n<4;n++){const c=document.createElement("canvas");c.width=c.height=S;const x=c.getContext("2d"),r=S*.22;
+ const rr=(inset)=>{x.beginPath();x.roundRect(inset,inset,S-2*inset,S-2*inset,r-inset*.5)};rr(0);x.fillStyle="#fff";x.fill();rr(S*.03);x.save();x.clip();const m=Math.min(i.width,i.height);x.drawImage(i,(i.width-m)/2,(i.height-m)/2,m,m,0,0,S,S);x.restore();
+ d=c.toDataURL("image/webp",.8);if(d.length<=90000)break;S=Math.round(S*.75)}URL.revokeObjectURL(i.src);d.length<=95000?res(d):rej()};i.onerror=rej;i.src=URL.createObjectURL(f)})}
+$("sk").onchange=async e=>{const f=e.target.files[0];e.target.value="";if(!f)return;try{const d=await makeSticker(f);myStk.unshift(d);myStk=myStk.slice(0,12);ls("sp_stk",JSON.stringify(myStk));drawTray();toast("Sticker saved")}catch{toast("That picture couldn’t become a sticker")}};
 // ---- home tabs, nav, room invites ----
 function setTab(t){tab=t;Q("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===t));Q(".pane").forEach(p=>p.hidden=p.id!=="p-"+t);$("fres").innerHTML="";filter()}
 function filter(){const q=$("fq").value.trim().toLowerCase();Q("#p-"+tab+" li").forEach(li=>li.hidden=!!q&&!li.textContent.toLowerCase().includes(q))}

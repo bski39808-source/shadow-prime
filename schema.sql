@@ -91,3 +91,7 @@ create table if not exists public.shadow_votes (
 create index if not exists shadow_votes_msg on public.shadow_votes (msg_id);
 alter table public.shadow_media enable row level security;
 alter table public.shadow_votes enable row level security;
+
+-- Update: edit and delete your own messages
+alter table public.shadow_messages add column if not exists uid text, add column if not exists edited bigint;
+alter table public.shadow_dms add column if not exists edited bigint;

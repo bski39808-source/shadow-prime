@@ -40,6 +40,8 @@ function jsonStore() {
     async blocked(a, b) { return !!(soc.blocks[a + ":" + b] || soc.blocks[b + ":" + a]); },
     async putBlock(r) { soc.blocks[r.id] = r; sdirty = true; },
     async putMedia(r) { soc.media[r.id] = r; sdirty = true; },
+    async edit(room, id, text, at) { const m = (rooms[room] || []).find(x => x.id === id); if (m) { m.text = text; m.edited = at; dirty = true; } },
+    async editDm(id, text, at) { const m = soc.dms.find(x => x.id === id); if (m) { m.text = text; m.edited = at; sdirty = true; } },
     async getMedia(id) { return soc.media[id] || null; },
     async putVote(r) { soc.votes[r.id] = r; sdirty = true; },
     async votes(ids) { return Object.values(soc.votes).filter(v => ids.includes(v.msg_id)); },
@@ -78,6 +80,8 @@ function supabaseStore() {
     async blocked(a, b) { return (await (await call(`${bl}?or=(id.eq.${enc(a + ":" + b)},id.eq.${enc(b + ":" + a)})&limit=1`)).json()).length > 0; },
     async putBlock(r) { await call(bl, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
     async putMedia(r) { await call(md, { method: "POST", body: JSON.stringify(r) }); },
+    async edit(room, id, text, at) { await call(`${base}?id=eq.${enc(id)}`, { method: "PATCH", body: JSON.stringify({ text, edited: at }) }); },
+    async editDm(id, text, at) { await call(`${dm}?id=eq.${enc(id)}`, { method: "PATCH", body: JSON.stringify({ text, edited: at }) }); },
     async getMedia(id) { return (await (await call(`${md}?id=eq.${enc(id)}&limit=1`)).json())[0] || null; },
     async putVote(r) { await call(vt, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
     async votes(ids) { return (await call(`${vt}?msg_id=in.(${ids.map(enc).join(",")})`)).json(); },
@@ -118,7 +122,7 @@ const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0];
   if (u === "/config.json") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ url: SUPABASE_URL || "", key: process.env.SUPABASE_ANON_KEY || "", google: !!(SUPABASE_URL && process.env.SUPABASE_ANON_KEY) })); }
   const mm = u.match(/^\/m\/([a-f0-9-]{36})\.jpg$/);
-  if (mm) { store.getMedia(mm[1]).then(r => { const b = r && /^data:image\/jpeg;base64,/.test(r.data || "") ? Buffer.from(r.data.split(",")[1], "base64") : null; if (!b) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" }); res.end(b); }).catch(() => { res.writeHead(500); res.end(); }); return; }
+  if (mm) { store.getMedia(mm[1]).then(r => { const t = r && /^data:(image\/(?:jpeg|png|webp));base64,/.exec(r.data || ""); if (!t) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": t[1], "Cache-Control": "private, max-age=3600" }); res.end(Buffer.from(r.data.split(",")[1], "base64")); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   const pm = u.match(/^\/u\/([a-f0-9]{10})\.jpg$/);
   if (pm) { store.byPid(pm[1]).then(r => { const b = r && /^data:image\/jpeg;base64,/.test(r.photo || "") ? Buffer.from(r.photo.split(",")[1], "base64") : null; if (!b) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" }); res.end(b); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   const f = path.normalize(path.join(PUB, u === "/" ? "/index.html" : u === "/privacy" ? "/privacy.html" : u));
@@ -135,7 +139,7 @@ const pollMeta = new Map();                      // poll message id -> { n optio
 function buildBody(m, id) {
   const k = m.kind || "";
   if (!k) { const text = clean(m.text, 500); return text ? { text } : null; }
-  if (k === "sticker") return /^[a-z0-9-]{1,20}$/.test(String(m.data)) ? { text: "Sticker", kind: k, data: String(m.data) } : null;
+  if (k === "sticker") { const d = String(m.data || ""); if (/^[a-z0-9-]{1,20}$/.test(d)) return { text: "Sticker", kind: k, data: d }; return d.length <= 100000 && /^data:image\/(png|webp);base64,[A-Za-z0-9+\/=]+$/.test(d) ? { text: "Sticker", kind: k, data: id, media: d } : null; }
   if (k === "poll") { const q = clean(m.q, 120), o = (Array.isArray(m.o) ? m.o : []).slice(0, 4).map(x => clean(x, 40)).filter(Boolean); return q && o.length >= 2 ? { text: q, kind: k, data: JSON.stringify({ q, o }) } : null; }
   if (k === "image") { const d = String(m.data || ""); return d.length <= 200000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(d) ? { text: "Photo", kind: k, data: id, media: d } : null; }
   return null;
@@ -215,11 +219,11 @@ async function social(ws, m) {
   }
   if (m.t === "invite_dismiss") { const rm = clean(m.room, 24).toLowerCase(); invites.set(me, (invites.get(me) || []).filter(i => !(i.code === o.code && i.room === rm))); return pushSocial(me); }
   if (!friends) return send(ws, { t: "error", text: "You can only chat with friends." });
-  const shape = x => ({ id: x.id, from: x.sender === me ? id.code : o.code, text: x.text, t: x.t, exp: x.exp, kind: x.kind, data: x.data });
+  const shape = x => ({ id: x.id, from: x.sender === me ? id.code : o.code, text: x.text, t: x.t, exp: x.exp, kind: x.kind, data: x.data, edited: x.edited });
   if (m.t === "dm_open") { const hist = await store.dms(pair); return send(ws, { t: "dm", code: o.code, name: o.name, avatar: effAvatar(o), history: hist.map(shape), votes: await votesFor(hist, { pair }, me), now }); }
   if (m.t === "dm_send") {
     const mid = crypto.randomUUID(), body = buildBody(m, mid); if (!body) return;
-    if (body.kind === "image" && !imgOk(id, now)) return send(ws, { t: "error", text: "Slow down on photos." });
+    if (body.media && !imgOk(id, now)) return send(ws, { t: "error", text: "Slow down on photos." });
     const ttl = TTLS.includes(m.ttl) ? m.ttl : 0;
     const msg = { id: mid, pair, sender: me, text: body.text, t: now, exp: ttl ? now + ttl * 1000 : 0, ...(body.kind ? { kind: body.kind, data: body.data } : {}) };
     if (body.media) await store.putMedia({ id: mid, data: body.media, t: now });
@@ -228,6 +232,12 @@ async function social(ws, m) {
     socketsOf(me).forEach(w => send(w, { t: "dm_msg", code: o.code, msg: shape(msg), now }));
     socketsOf(o.id).forEach(w => send(w, { t: "dm_msg", code: id.code, msg: { ...shape(msg), from: id.code }, now }));
     return done();
+  }
+  if (m.t === "dm_delete" || m.t === "dm_edit") {
+    const mid = String(m.id || "").slice(0, 40), x = (await store.dms(pair)).find(y => y.id === mid && y.sender === me); if (!x) return;
+    if (m.t === "dm_delete") { await store.rmDm([mid]); await store.cleanup([mid]); pending = pending.filter(p => p.id !== mid); castPair(pair, { t: "gone", id: mid }); return done(); }
+    const text = clean(m.text, 500); if (x.kind || !text) return;
+    await store.editDm(mid, text, now); castPair(pair, { t: "edited", id: mid, text, edited: now }); return done();
   }
   if (m.t === "dm_clear") {
     await store.cleanup((await store.dms(pair)).map(x => x.id)); await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
@@ -281,7 +291,7 @@ wss.on("connection", ws => {
         return send(ws, { t: "me", profile: prof(u, email), ...(secret ? { gid: u.id, gsecret: secret } : {}) });
       }
       if (m.t === "vote") return vote(ws, m);
-      if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report", "room_invite", "invite_dismiss"].includes(m.t)) return social(ws, m);
+      if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report", "room_invite", "invite_dismiss", "dm_delete", "dm_edit"].includes(m.t)) return social(ws, m);
       if (m.t === "profile") {
         const id = idents.get(ws);
         if (!id) return send(ws, { t: "error", code: "auth", text: "Please sign in first." });
@@ -320,7 +330,7 @@ wss.on("connection", ws => {
         if (inRoom(room).some(x => x.w !== ws && x.c.name.toLowerCase() === id.name.toLowerCase()))
           return send(ws, { t: "error", text: "That name is already standing in this room." });
         const old = c && c.room;
-        clients.set(ws, c = { name: id.name, room, verified: id.verified, avatar: id.avatar, hits: c ? c.hits : [] });
+        clients.set(ws, c = { uid: id.uid, name: id.name, room, verified: id.verified, avatar: id.avatar, hits: c ? c.hits : [] });
         if (old && old !== room) presence(old);
         const hist = await store.history(room);
         send(ws, { t: "joined", name: id.name, room, verified: id.verified, history: hist, votes: await votesFor(hist, { room }, id.uid), now: Date.now() });
@@ -336,14 +346,22 @@ wss.on("connection", ws => {
         await store.report({ id: crypto.randomUUID(), room: c.room, reporter: c.name, author: clean(m.author, 24), msg_id: clean(m.id, 40), text: clean(m.text, 500), t: now });
         return send(ws, { t: "info", text: "Reported. Thank you, we'll review it." });
       }
+      if (m.t === "msg_delete" || m.t === "msg_edit") {
+        if (!c) return;
+        const now = Date.now(); c.hits = c.hits.filter(h => now - h < 3000); if (c.hits.length >= 5) return; c.hits.push(now);
+        const mid = String(m.id || "").slice(0, 40), x = (await store.history(c.room)).find(y => y.id === mid && y.uid && y.uid === c.uid); if (!x) return;
+        if (m.t === "msg_delete") { await store.remove(c.room, [mid]); await store.cleanup([mid]); pending = pending.filter(p => p.id !== mid); return cast(c.room, { t: "gone", id: mid }); }
+        const text = clean(m.text, 500); if (x.kind || !text) return;
+        await store.edit(c.room, mid, text, now); return cast(c.room, { t: "edited", id: mid, text, edited: now });
+      }
       if (m.t === "msg") {
         const now = Date.now(); c.hits = c.hits.filter(h => now - h < 3000);
         if (c.hits.length >= 5) return send(ws, { t: "error", text: "Easy. Too many messages at once." });
         c.hits.push(now);
         const mid = crypto.randomUUID(), body = buildBody(m, mid); if (!body) return;
-        if (body.kind === "image" && !imgOk(c, now)) return send(ws, { t: "error", text: "Slow down on photos." });
+        if (body.media && !imgOk(c, now)) return send(ws, { t: "error", text: "Slow down on photos." });
         const ttl = TTLS.includes(m.ttl) ? m.ttl : 0;
-        const msg = { id: mid, room: c.room, name: c.name, text: body.text, t: now, exp: ttl ? now + ttl * 1000 : 0, ...(body.kind ? { kind: body.kind, data: body.data } : {}) };
+        const msg = { id: mid, room: c.room, name: c.name, text: body.text, t: now, exp: ttl ? now + ttl * 1000 : 0, uid: c.uid, ...(body.kind ? { kind: body.kind, data: body.data } : {}) };
         if (body.media) await store.putMedia({ id: mid, data: body.media, t: now });
         await store.add(msg);
         if (msg.kind === "poll") pollMeta.set(mid, { n: JSON.parse(msg.data).o.length, scope: { room: c.room } });
