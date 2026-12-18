@@ -18,7 +18,7 @@ function jsonStore() {
   const ufile = path.join(__dirname, "users.json"); let users = {}, udirty = false;
   try { users = JSON.parse(fs.readFileSync(ufile, "utf8")); } catch {}
   setInterval(() => { if (udirty) { udirty = false; fs.writeFile(ufile, JSON.stringify(users), () => {}); } }, 2000);
-  const sfile = path.join(__dirname, "social.json"); let soc = { friends: {}, dms: [], blocks: {} }, sdirty = false;
+  const sfile = path.join(__dirname, "social.json"); let soc = { friends: {}, dms: [], blocks: {}, media: {}, votes: {} }, sdirty = false;
   try { soc = Object.assign(soc, JSON.parse(fs.readFileSync(sfile, "utf8"))); } catch {}
   setInterval(() => { if (sdirty) { sdirty = false; fs.writeFile(sfile, JSON.stringify(soc), () => {}); } }, 2000);
   return {
@@ -39,6 +39,11 @@ function jsonStore() {
     async clearDm(p) { soc.dms = soc.dms.filter(m => m.pair !== p); sdirty = true; },
     async blocked(a, b) { return !!(soc.blocks[a + ":" + b] || soc.blocks[b + ":" + a]); },
     async putBlock(r) { soc.blocks[r.id] = r; sdirty = true; },
+    async putMedia(r) { soc.media[r.id] = r; sdirty = true; },
+    async getMedia(id) { return soc.media[id] || null; },
+    async putVote(r) { soc.votes[r.id] = r; sdirty = true; },
+    async votes(ids) { return Object.values(soc.votes).filter(v => ids.includes(v.msg_id)); },
+    async cleanup(ids) { for (const i of ids) delete soc.media[i]; for (const [k, v] of Object.entries(soc.votes)) if (ids.includes(v.msg_id)) delete soc.votes[k]; sdirty = true; },
     async getUser(id) { return users[id] || null; },
     async delUser(id) { delete users[id]; udirty = true; },
     async byPid(p) { return Object.values(users).find(u => u.pid === p) || null; },
@@ -52,7 +57,7 @@ function supabaseStore() {
   const base = SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + (process.env.SUPABASE_TABLE || "shadow_messages");
   const H = { apikey: SUPABASE_SERVICE_KEY, Authorization: "Bearer " + SUPABASE_SERVICE_KEY, "Content-Type": "application/json", Prefer: "return=minimal" };
   if (SUPABASE_SERVICE_KEY.startsWith("sb_")) delete H.Authorization; // new-style sb_ keys go in the apikey header only
-  const users = base.replace(/[^/]+$/, "shadow_users"), fr = base.replace(/[^/]+$/, "shadow_friends"), dm = base.replace(/[^/]+$/, "shadow_dms"), bl = base.replace(/[^/]+$/, "shadow_blocks"), enc = encodeURIComponent;
+  const users = base.replace(/[^/]+$/, "shadow_users"), fr = base.replace(/[^/]+$/, "shadow_friends"), dm = base.replace(/[^/]+$/, "shadow_dms"), bl = base.replace(/[^/]+$/, "shadow_blocks"), md = base.replace(/[^/]+$/, "shadow_media"), vt = base.replace(/[^/]+$/, "shadow_votes"), enc = encodeURIComponent;
   const call = async (url, opt) => { const r = await fetch(url, { headers: H, ...opt }); if (!r.ok) throw new Error("Supabase " + r.status + " " + await r.text()); return r; };
   return {
     name: "Supabase",
@@ -72,6 +77,11 @@ function supabaseStore() {
     async clearDm(p) { await call(`${dm}?pair=eq.${enc(p)}`, { method: "DELETE" }); },
     async blocked(a, b) { return (await (await call(`${bl}?or=(id.eq.${enc(a + ":" + b)},id.eq.${enc(b + ":" + a)})&limit=1`)).json()).length > 0; },
     async putBlock(r) { await call(bl, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
+    async putMedia(r) { await call(md, { method: "POST", body: JSON.stringify(r) }); },
+    async getMedia(id) { return (await (await call(`${md}?id=eq.${enc(id)}&limit=1`)).json())[0] || null; },
+    async putVote(r) { await call(vt, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
+    async votes(ids) { return (await call(`${vt}?msg_id=in.(${ids.map(enc).join(",")})`)).json(); },
+    async cleanup(ids) { if (!ids.length) return; const l = ids.map(enc).join(","); await call(`${md}?id=in.(${l})`, { method: "DELETE" }); await call(`${vt}?msg_id=in.(${l})`, { method: "DELETE" }); },
     async delUser(id) { await call(`${users}?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" }); },
     async byPid(p) { return (await (await call(`${users}?pid=eq.${encodeURIComponent(p)}&select=photo&limit=1`)).json())[0] || null; },
     async getUser(id) { return (await (await call(`${users}?id=eq.${encodeURIComponent(id)}&limit=1`)).json())[0] || null; },
@@ -107,6 +117,8 @@ const MIME = { ".webmanifest": "application/manifest+json", ".png": "image/png",
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0];
   if (u === "/config.json") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ url: SUPABASE_URL || "", key: process.env.SUPABASE_ANON_KEY || "", google: !!(SUPABASE_URL && process.env.SUPABASE_ANON_KEY) })); }
+  const mm = u.match(/^\/m\/([a-f0-9-]{36})\.jpg$/);
+  if (mm) { store.getMedia(mm[1]).then(r => { const b = r && /^data:image\/jpeg;base64,/.test(r.data || "") ? Buffer.from(r.data.split(",")[1], "base64") : null; if (!b) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=3600" }); res.end(b); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   const pm = u.match(/^\/u\/([a-f0-9]{10})\.jpg$/);
   if (pm) { store.byPid(pm[1]).then(r => { const b = r && /^data:image\/jpeg;base64,/.test(r.photo || "") ? Buffer.from(r.photo.split(",")[1], "base64") : null; if (!b) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" }); res.end(b); }).catch(() => { res.writeHead(500); res.end(); }); return; }
   const f = path.normalize(path.join(PUB, u === "/" ? "/index.html" : u === "/privacy" ? "/privacy.html" : u));
@@ -117,6 +129,34 @@ const server = http.createServer((req, res) => {
   });
 });
 
+
+// ---------- photos, stickers and polls ----------
+const pollMeta = new Map();                      // poll message id -> { n options, scope }
+function buildBody(m, id) {
+  const k = m.kind || "";
+  if (!k) { const text = clean(m.text, 500); return text ? { text } : null; }
+  if (k === "sticker") return /^[a-z0-9-]{1,20}$/.test(String(m.data)) ? { text: "Sticker", kind: k, data: String(m.data) } : null;
+  if (k === "poll") { const q = clean(m.q, 120), o = (Array.isArray(m.o) ? m.o : []).slice(0, 4).map(x => clean(x, 40)).filter(Boolean); return q && o.length >= 2 ? { text: q, kind: k, data: JSON.stringify({ q, o }) } : null; }
+  if (k === "image") { const d = String(m.data || ""); return d.length <= 200000 && /^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(d) ? { text: "Photo", kind: k, data: id, media: d } : null; }
+  return null;
+}
+const imgOk = (o, now) => { o.imgs = (o.imgs || []).filter(h => now - h < 60000); if (o.imgs.length >= 6) return false; o.imgs.push(now); return true; };
+async function votesFor(rows, scope, uid) {
+  const polls = rows.filter(r => r.kind === "poll"), out = {}; if (!polls.length) return out;
+  for (const r of polls) { try { const n = JSON.parse(r.data).o.length; pollMeta.set(r.id, { n, scope }); out[r.id] = { c: Array(n).fill(0), mine: -1 }; } catch {} }
+  for (const v of await store.votes(Object.keys(out))) { const e = out[v.msg_id]; if (e && v.opt < e.c.length) { e.c[v.opt]++; if (v.uid === uid) e.mine = v.opt; } }
+  return out;
+}
+async function vote(ws, m) {
+  const id = idents.get(ws), meta = pollMeta.get(String(m.id)), c = clients.get(ws);
+  if (!id || !id.onboarded || !meta || !Number.isInteger(m.opt) || m.opt < 0 || m.opt >= meta.n) return;
+  if (meta.scope.room ? !c || c.room !== meta.scope.room : !meta.scope.pair.split(":").includes(id.uid)) return;
+  const now = Date.now(); id.vh = (id.vh || []).filter(h => now - h < 10000); if (id.vh.length >= 15) return; id.vh.push(now);
+  await store.putVote({ id: m.id + ":" + id.uid, msg_id: String(m.id), uid: id.uid, opt: m.opt });
+  const counts = Array(meta.n).fill(0); for (const v of await store.votes([String(m.id)])) if (v.opt < meta.n) counts[v.opt]++;
+  const out = { t: "poll", id: m.id, counts };
+  if (meta.scope.room) cast(meta.scope.room, out); else castPair(meta.scope.pair, out);
+}
 
 // ---------- friends and one-to-one chats ----------
 const pairOf = (a, b) => [a, b].sort().join(":");
@@ -163,7 +203,7 @@ async function social(ws, m) {
   }
   if (m.t === "block") {
     await store.putBlock({ id: me + ":" + o.id, blocker: me, blocked: o.id });
-    await store.delFriend(pair); await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
+    await store.delFriend(pair); await store.cleanup((await store.dms(pair)).map(x => x.id)); await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
     send(ws, { t: "dm_cleared", code: o.code }); return done("Blocked.");
   }
   if (m.t === "room_invite") {
@@ -175,19 +215,22 @@ async function social(ws, m) {
   }
   if (m.t === "invite_dismiss") { const rm = clean(m.room, 24).toLowerCase(); invites.set(me, (invites.get(me) || []).filter(i => !(i.code === o.code && i.room === rm))); return pushSocial(me); }
   if (!friends) return send(ws, { t: "error", text: "You can only chat with friends." });
-  const shape = x => ({ id: x.id, from: x.sender === me ? id.code : o.code, text: x.text, t: x.t, exp: x.exp });
-  if (m.t === "dm_open") return send(ws, { t: "dm", code: o.code, name: o.name, avatar: effAvatar(o), history: (await store.dms(pair)).map(shape), now });
+  const shape = x => ({ id: x.id, from: x.sender === me ? id.code : o.code, text: x.text, t: x.t, exp: x.exp, kind: x.kind, data: x.data });
+  if (m.t === "dm_open") { const hist = await store.dms(pair); return send(ws, { t: "dm", code: o.code, name: o.name, avatar: effAvatar(o), history: hist.map(shape), votes: await votesFor(hist, { pair }, me), now }); }
   if (m.t === "dm_send") {
-    const text = clean(m.text, 500); if (!text) return;
+    const mid = crypto.randomUUID(), body = buildBody(m, mid); if (!body) return;
+    if (body.kind === "image" && !imgOk(id, now)) return send(ws, { t: "error", text: "Slow down on photos." });
     const ttl = TTLS.includes(m.ttl) ? m.ttl : 0;
-    const msg = { id: crypto.randomUUID(), pair, sender: me, text, t: now, exp: ttl ? now + ttl * 1000 : 0 };
-    await store.addDm(msg); if (msg.exp) pending.push({ id: msg.id, room: "dm:" + pair, exp: msg.exp });
+    const msg = { id: mid, pair, sender: me, text: body.text, t: now, exp: ttl ? now + ttl * 1000 : 0, ...(body.kind ? { kind: body.kind, data: body.data } : {}) };
+    if (body.media) await store.putMedia({ id: mid, data: body.media, t: now });
+    await store.addDm(msg);
+    if (msg.kind === "poll") pollMeta.set(mid, { n: JSON.parse(msg.data).o.length, scope: { pair } }); if (msg.exp) pending.push({ id: msg.id, room: "dm:" + pair, exp: msg.exp });
     socketsOf(me).forEach(w => send(w, { t: "dm_msg", code: o.code, msg: shape(msg), now }));
     socketsOf(o.id).forEach(w => send(w, { t: "dm_msg", code: id.code, msg: { ...shape(msg), from: id.code }, now }));
     return done();
   }
   if (m.t === "dm_clear") {
-    await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
+    await store.cleanup((await store.dms(pair)).map(x => x.id)); await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
     socketsOf(me).forEach(w => send(w, { t: "dm_cleared", code: o.code })); socketsOf(o.id).forEach(w => send(w, { t: "dm_cleared", code: id.code }));
     return done("Chat cleared for both of you.");
   }
@@ -199,7 +242,7 @@ async function social(ws, m) {
 }
 
 // ---------- realtime ----------
-const wss = new WebSocketServer({ server, maxPayload: 80000 });
+const wss = new WebSocketServer({ server, maxPayload: 300000 });
 const clients = new Map();                       // ws -> {name, room, hits[]}
 let pending = [];                                // [{id, room, exp}] awaiting vanish
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
@@ -237,6 +280,7 @@ wss.on("connection", ws => {
         idents.set(ws, { uid: u.id, code: u.code, name: u.name, verified: u.kind === "google", hidePhoto: m.photo === false, avatar: m.photo === false ? "" : effAvatar(u), onboarded: u.onboarded === true, email, ph: [] });
         return send(ws, { t: "me", profile: prof(u, email), ...(secret ? { gid: u.id, gsecret: secret } : {}) });
       }
+      if (m.t === "vote") return vote(ws, m);
       if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report", "room_invite", "invite_dismiss"].includes(m.t)) return social(ws, m);
       if (m.t === "profile") {
         const id = idents.get(ws);
@@ -278,7 +322,8 @@ wss.on("connection", ws => {
         const old = c && c.room;
         clients.set(ws, c = { name: id.name, room, verified: id.verified, avatar: id.avatar, hits: c ? c.hits : [] });
         if (old && old !== room) presence(old);
-        send(ws, { t: "joined", name: id.name, room, verified: id.verified, history: await store.history(room), now: Date.now() });
+        const hist = await store.history(room);
+        send(ws, { t: "joined", name: id.name, room, verified: id.verified, history: hist, votes: await votesFor(hist, { room }, id.uid), now: Date.now() });
         return presence(room);
       }
       if (m.t === "leave") { if (c) { clients.delete(ws); presence(c.room); } return; }
@@ -295,10 +340,13 @@ wss.on("connection", ws => {
         const now = Date.now(); c.hits = c.hits.filter(h => now - h < 3000);
         if (c.hits.length >= 5) return send(ws, { t: "error", text: "Easy. Too many messages at once." });
         c.hits.push(now);
-        const text = clean(m.text, 500); if (!text) return;
+        const mid = crypto.randomUUID(), body = buildBody(m, mid); if (!body) return;
+        if (body.kind === "image" && !imgOk(c, now)) return send(ws, { t: "error", text: "Slow down on photos." });
         const ttl = TTLS.includes(m.ttl) ? m.ttl : 0;
-        const msg = { id: crypto.randomUUID(), room: c.room, name: c.name, text, t: now, exp: ttl ? now + ttl * 1000 : 0 };
+        const msg = { id: mid, room: c.room, name: c.name, text: body.text, t: now, exp: ttl ? now + ttl * 1000 : 0, ...(body.kind ? { kind: body.kind, data: body.data } : {}) };
+        if (body.media) await store.putMedia({ id: mid, data: body.media, t: now });
         await store.add(msg);
+        if (msg.kind === "poll") pollMeta.set(mid, { n: JSON.parse(msg.data).o.length, scope: { room: c.room } });
         if (msg.exp) pending.push({ id: msg.id, room: msg.room, exp: msg.exp });
         cast(c.room, { t: "msg", msg, now });
       }
@@ -316,7 +364,7 @@ setInterval(async () => {
   for (const room of [...new Set(due.map(d => d.room))]) {
     const ids = due.filter(d => d.room === room).map(d => d.id);
     const isDm = room.startsWith("dm:");
-    try { isDm ? await store.rmDm(ids) : await store.remove(room, ids); } catch (e) { console.error(e.message); }
+    try { isDm ? await store.rmDm(ids) : await store.remove(room, ids); await store.cleanup(ids); } catch (e) { console.error(e.message); }
     if (isDm) { ids.forEach(id => castPair(room.slice(3), { t: "gone", id })); room.slice(3).split(":").forEach(pushSocial); }
     else ids.forEach(id => cast(room, { t: "gone", id }));
   }

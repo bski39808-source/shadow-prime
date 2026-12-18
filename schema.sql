@@ -73,3 +73,21 @@ create table if not exists public.shadow_blocks (
 alter table public.shadow_friends enable row level security;
 alter table public.shadow_dms enable row level security;
 alter table public.shadow_blocks enable row level security;
+
+-- Update: polls, photos and stickers
+alter table public.shadow_messages add column if not exists kind text, add column if not exists data text;
+alter table public.shadow_dms add column if not exists kind text, add column if not exists data text;
+create table if not exists public.shadow_media (
+  id   text primary key,
+  data text   not null,
+  t    bigint not null
+);
+create table if not exists public.shadow_votes (
+  id     text primary key,
+  msg_id text not null,
+  uid    text not null,
+  opt    int  not null
+);
+create index if not exists shadow_votes_msg on public.shadow_votes (msg_id);
+alter table public.shadow_media enable row level security;
+alter table public.shadow_votes enable row level security;
