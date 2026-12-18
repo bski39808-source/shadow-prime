@@ -1,13 +1,13 @@
 {
   "name": "Shadow Prime",
   "short_name": "Shadow",
-  "description": "Live chat rooms where messages cast shadows and can vanish for everyone.",
+  "description": "Live chat rooms and friend chats where messages cast shadows and can vanish for everyone.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#120d0b",
-  "theme_color": "#120d0b",
+  "background_color": "#09060f",
+  "theme_color": "#09060f",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

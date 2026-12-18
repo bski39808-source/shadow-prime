@@ -99,10 +99,11 @@ async function newCode() {
 }
 const effAvatar = u => u.photo ? `/u/${u.pid}.jpg?v=${u.photo_v || 0}` : (u.avatar || "");
 const prof = (u, email) => ({ name: u.name, code: u.code, kind: u.kind, avatar: effAvatar(u), email, created: u.created, onboarded: u.onboarded === true, location: u.location || "", showLoc: !!u.show_location, bio: u.bio || "", age: u.birth_year ? new Date().getFullYear() - u.birth_year : null });
-const idents = new Map();                        // ws -> verified identity for this connection
+const idents = new Map();
+const invites = new Map();                       // uid -> room invites (kept in memory for a day)                        // ws -> verified identity for this connection
 
 // ---------- http ----------
-const MIME = { ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
+const MIME = { ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0];
   if (u === "/config.json") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ url: SUPABASE_URL || "", key: process.env.SUPABASE_ANON_KEY || "", google: !!(SUPABASE_URL && process.env.SUPABASE_ANON_KEY) })); }
@@ -123,7 +124,8 @@ const socketsOf = uid => [...idents].filter(([, i]) => i.uid === uid).map(([w]) 
 const castPair = (pair, o) => pair.split(":").forEach(uid => socketsOf(uid).forEach(w => send(w, o)));
 async function socialFor(uid) {
   const rows = await store.friends(uid), us = await store.users(rows.map(r => r.a === uid ? r.b : r.a));
-  const out = { friends: [], incoming: [], outgoing: [] };
+  const out = { friends: [], incoming: [], outgoing: [], invites: [] };
+  out.invites = (invites.get(uid) || []).filter(i => Date.now() - i.t < 864e5);
   for (const r of rows) {
     const o = us[r.a === uid ? r.b : r.a]; if (!o) continue;
     const card = { code: o.code, name: o.name, avatar: effAvatar(o), online: socketsOf(o.id).length > 0 };
@@ -164,6 +166,14 @@ async function social(ws, m) {
     await store.delFriend(pair); await store.clearDm(pair); pending = pending.filter(p => p.room !== "dm:" + pair);
     send(ws, { t: "dm_cleared", code: o.code }); return done("Blocked.");
   }
+  if (m.t === "room_invite") {
+    if (!friends) return send(ws, { t: "error", text: "You can only invite friends." });
+    const rm = clean(m.room, 24).toLowerCase().replace(/[^a-z0-9-]/g, ""); if (!rm) return;
+    const list = (invites.get(o.id) || []).filter(i => now - i.t < 864e5 && !(i.code === id.code && i.room === rm));
+    list.push({ code: id.code, name: id.name, avatar: id.hidePhoto ? "" : id.avatar, room: rm, t: now }); invites.set(o.id, list.slice(-20));
+    await pushSocial(o.id); return send(ws, { t: "info", text: "Invite sent." });
+  }
+  if (m.t === "invite_dismiss") { const rm = clean(m.room, 24).toLowerCase(); invites.set(me, (invites.get(me) || []).filter(i => !(i.code === o.code && i.room === rm))); return pushSocial(me); }
   if (!friends) return send(ws, { t: "error", text: "You can only chat with friends." });
   const shape = x => ({ id: x.id, from: x.sender === me ? id.code : o.code, text: x.text, t: x.t, exp: x.exp });
   if (m.t === "dm_open") return send(ws, { t: "dm", code: o.code, name: o.name, avatar: effAvatar(o), history: (await store.dms(pair)).map(shape), now });
@@ -227,7 +237,7 @@ wss.on("connection", ws => {
         idents.set(ws, { uid: u.id, code: u.code, name: u.name, verified: u.kind === "google", hidePhoto: m.photo === false, avatar: m.photo === false ? "" : effAvatar(u), onboarded: u.onboarded === true, email, ph: [] });
         return send(ws, { t: "me", profile: prof(u, email), ...(secret ? { gid: u.id, gsecret: secret } : {}) });
       }
-      if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report"].includes(m.t)) return social(ws, m);
+      if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report", "room_invite", "invite_dismiss"].includes(m.t)) return social(ws, m);
       if (m.t === "profile") {
         const id = idents.get(ws);
         if (!id) return send(ws, { t: "error", code: "auth", text: "Please sign in first." });
