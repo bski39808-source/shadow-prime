@@ -95,3 +95,41 @@ alter table public.shadow_votes enable row level security;
 -- Update: edit and delete your own messages
 alter table public.shadow_messages add column if not exists uid text, add column if not exists edited bigint;
 alter table public.shadow_dms add column if not exists edited bigint;
+
+-- LearnXD: mentors, subscriptions, ratings
+create table if not exists public.shadow_mentors (
+  id       text primary key,
+  code     text    not null,
+  sub      text    not null,
+  headline text    not null,
+  bio      text    not null,
+  price    numeric not null default 3.99,
+  slots    int     not null default 5,
+  status   text    not null,
+  created  bigint  not null,
+  students int     not null default 0,
+  rsum     int     not null default 0,
+  rcount   int     not null default 0
+);
+create table if not exists public.shadow_subs (
+  id      text primary key,
+  student text   not null,
+  mentor  text   not null,
+  created bigint not null
+);
+create table if not exists public.shadow_reviews (
+  id      text primary key,
+  student text   not null,
+  mentor  text   not null,
+  name    text   not null,
+  stars   int    not null,
+  text    text,
+  t       bigint not null
+);
+create index if not exists shadow_mentors_sub on public.shadow_mentors (status, sub);
+create index if not exists shadow_subs_student on public.shadow_subs (student);
+create index if not exists shadow_subs_mentor on public.shadow_subs (mentor);
+create index if not exists shadow_reviews_mentor on public.shadow_reviews (mentor, t desc);
+alter table public.shadow_mentors enable row level security;
+alter table public.shadow_subs enable row level security;
+alter table public.shadow_reviews enable row level security;

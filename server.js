@@ -18,7 +18,7 @@ function jsonStore() {
   const ufile = path.join(__dirname, "users.json"); let users = {}, udirty = false;
   try { users = JSON.parse(fs.readFileSync(ufile, "utf8")); } catch {}
   setInterval(() => { if (udirty) { udirty = false; fs.writeFile(ufile, JSON.stringify(users), () => {}); } }, 2000);
-  const sfile = path.join(__dirname, "social.json"); let soc = { friends: {}, dms: [], blocks: {}, media: {}, votes: {} }, sdirty = false;
+  const sfile = path.join(__dirname, "social.json"); let soc = { friends: {}, dms: [], blocks: {}, media: {}, votes: {}, learn: { mentors: {}, subs: {}, reviews: {} } }, sdirty = false;
   try { soc = Object.assign(soc, JSON.parse(fs.readFileSync(sfile, "utf8"))); } catch {}
   setInterval(() => { if (sdirty) { sdirty = false; fs.writeFile(sfile, JSON.stringify(soc), () => {}); } }, 2000);
   return {
@@ -40,6 +40,10 @@ function jsonStore() {
     async blocked(a, b) { return !!(soc.blocks[a + ":" + b] || soc.blocks[b + ":" + a]); },
     async putBlock(r) { soc.blocks[r.id] = r; sdirty = true; },
     async putMedia(r) { soc.media[r.id] = r; sdirty = true; },
+    async lget(t, id) { return soc.learn[t.slice(7)][id] || null; },
+    async lput(t, r) { soc.learn[t.slice(7)][r.id] = r; sdirty = true; },
+    async ldel(t, id) { delete soc.learn[t.slice(7)][id]; sdirty = true; },
+    async lall(t, qs, fn) { return Object.values(soc.learn[t.slice(7)]).filter(fn || (() => true)); },
     async edit(room, id, text, at) { const m = (rooms[room] || []).find(x => x.id === id); if (m) { m.text = text; m.edited = at; dirty = true; } },
     async editDm(id, text, at) { const m = soc.dms.find(x => x.id === id); if (m) { m.text = text; m.edited = at; sdirty = true; } },
     async getMedia(id) { return soc.media[id] || null; },
@@ -59,7 +63,7 @@ function supabaseStore() {
   const base = SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + (process.env.SUPABASE_TABLE || "shadow_messages");
   const H = { apikey: SUPABASE_SERVICE_KEY, Authorization: "Bearer " + SUPABASE_SERVICE_KEY, "Content-Type": "application/json", Prefer: "return=minimal" };
   if (SUPABASE_SERVICE_KEY.startsWith("sb_")) delete H.Authorization; // new-style sb_ keys go in the apikey header only
-  const users = base.replace(/[^/]+$/, "shadow_users"), fr = base.replace(/[^/]+$/, "shadow_friends"), dm = base.replace(/[^/]+$/, "shadow_dms"), bl = base.replace(/[^/]+$/, "shadow_blocks"), md = base.replace(/[^/]+$/, "shadow_media"), vt = base.replace(/[^/]+$/, "shadow_votes"), enc = encodeURIComponent;
+  const users = base.replace(/[^/]+$/, "shadow_users"), fr = base.replace(/[^/]+$/, "shadow_friends"), dm = base.replace(/[^/]+$/, "shadow_dms"), bl = base.replace(/[^/]+$/, "shadow_blocks"), md = base.replace(/[^/]+$/, "shadow_media"), lt = n => base.replace(/[^/]+$/, n), vt = base.replace(/[^/]+$/, "shadow_votes"), enc = encodeURIComponent;
   const call = async (url, opt) => { const r = await fetch(url, { headers: H, ...opt }); if (!r.ok) throw new Error("Supabase " + r.status + " " + await r.text()); return r; };
   return {
     name: "Supabase",
@@ -80,6 +84,10 @@ function supabaseStore() {
     async blocked(a, b) { return (await (await call(`${bl}?or=(id.eq.${enc(a + ":" + b)},id.eq.${enc(b + ":" + a)})&limit=1`)).json()).length > 0; },
     async putBlock(r) { await call(bl, { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
     async putMedia(r) { await call(md, { method: "POST", body: JSON.stringify(r) }); },
+    async lget(t, id) { return (await (await call(`${lt(t)}?id=eq.${enc(id)}&limit=1`)).json())[0] || null; },
+    async lput(t, r) { await call(lt(t), { method: "POST", headers: { ...H, Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(r) }); },
+    async ldel(t, id) { await call(`${lt(t)}?id=eq.${enc(id)}`, { method: "DELETE" }); },
+    async lall(t, qs) { return (await call(`${lt(t)}?${qs}`)).json(); },
     async edit(room, id, text, at) { await call(`${base}?id=eq.${enc(id)}`, { method: "PATCH", body: JSON.stringify({ text, edited: at }) }); },
     async editDm(id, text, at) { await call(`${dm}?id=eq.${enc(id)}`, { method: "PATCH", body: JSON.stringify({ text, edited: at }) }); },
     async getMedia(id) { return (await (await call(`${md}?id=eq.${enc(id)}&limit=1`)).json())[0] || null; },
@@ -120,6 +128,7 @@ const invites = new Map();                       // uid -> room invites (kept in
 const MIME = { ".webmanifest": "application/manifest+json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".json": "application/json", ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css" };
 const server = http.createServer((req, res) => {
   const u = req.url.split("?")[0];
+  if (u === "/learn-cats.json") { res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" }); return res.end(JSON.stringify(LEARN)); }
   if (u === "/config.json") { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ url: SUPABASE_URL || "", key: process.env.SUPABASE_ANON_KEY || "", google: !!(SUPABASE_URL && process.env.SUPABASE_ANON_KEY) })); }
   const mm = u.match(/^\/m\/([a-f0-9-]{36})\.jpg$/);
   if (mm) { store.getMedia(mm[1]).then(r => { const t = r && /^data:(image\/(?:jpeg|png|webp));base64,/.exec(r.data || ""); if (!t) { res.writeHead(404); return res.end(); } res.writeHead(200, { "Content-Type": t[1], "Cache-Control": "private, max-age=3600" }); res.end(Buffer.from(r.data.split(",")[1], "base64")); }).catch(() => { res.writeHead(500); res.end(); }); return; }
@@ -133,6 +142,93 @@ const server = http.createServer((req, res) => {
   });
 });
 
+
+// ---------- LearnXD: mentors, subscriptions, ratings ----------
+const LEARN = [
+  { id: "music", name: "Music", subs: [["piano", "Piano"], ["guitar", "Guitar"], ["singing", "Singing"], ["music-production", "Music production"], ["drums", "Drums"], ["violin", "Violin"]] },
+  { id: "education", name: "Education", subs: [["maths", "Maths"], ["english", "English"], ["biology", "Biology"], ["chemistry", "Chemistry"], ["physics", "Physics"], ["exam-prep", "Exam prep"], ["languages", "Languages"]] },
+  { id: "technology", name: "Technology", subs: [["coding", "Coding"], ["web-design", "Web design"], ["graphic-design", "Graphic design"], ["video-editing", "Video editing"], ["computer-skills", "Phone and computer skills"]] },
+  { id: "food", name: "Food", subs: [["cooking", "Cooking"], ["baking", "Baking"], ["juices", "Smoothies and juices"]] },
+  { id: "sports", name: "Sports and fitness", subs: [["football", "Football"], ["basketball", "Basketball"], ["fitness", "Fitness"], ["yoga", "Yoga"], ["swimming", "Swimming"]] },
+  { id: "creative", name: "Arts and creative", subs: [["drawing", "Drawing"], ["photography", "Photography"], ["writing", "Writing"], ["fashion", "Fashion and tailoring"], ["crafts", "Crafts"]] },
+  { id: "business", name: "Business and careers", subs: [["business", "Business"], ["marketing", "Marketing"], ["public-speaking", "Public speaking"], ["career", "Career coaching"]] },
+  { id: "lifestyle", name: "Lifestyle", subs: [["beauty", "Beauty and hair"], ["gaming", "Gaming"], ["study-skills", "Study skills"]] },
+];
+const SUBS = new Map(LEARN.flatMap(g => g.subs.map(([k, n]) => [k, n])));
+const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "").toLowerCase();
+const isAdmin = id => !!(id && id.verified && ADMIN_EMAIL && String(id.email || "").toLowerCase() === ADMIN_EMAIL);
+const eq = encodeURIComponent;
+async function cardsFor(rows, uid) {
+  const us = await store.users(rows.map(r => r.id));
+  const mine = new Set((await store.lall("shadow_subs", `student=eq.${eq(uid)}`, x => x.student === uid)).map(x => x.mentor));
+  return rows.map(r => { const u = us[r.id]; return u ? { code: u.code, name: u.name, avatar: effAvatar(u), sub: r.sub, subName: SUBS.get(r.sub) || r.sub, headline: r.headline, price: r.price, rating: r.rcount ? +(r.rsum / r.rcount).toFixed(1) : 0, n: r.rcount || 0, left: Math.max(0, (r.slots || 5) - (r.students || 0)), subscribed: mine.has(r.id) } : null; }).filter(Boolean);
+}
+async function sendMentor(ws, me, r) {
+  const [card] = await cardsFor([r], me);
+  const revs = (await store.lall("shadow_reviews", `mentor=eq.${eq(r.id)}&order=t.desc&limit=20`, x => x.mentor === r.id)).sort((a, b) => b.t - a.t).slice(0, 20);
+  const mine = await store.lget("shadow_reviews", me + ":" + r.id);
+  send(ws, { t: "mentor", m: { ...card, bio: r.bio, students: r.students || 0 }, reviews: revs.map(x => ({ name: x.name, stars: x.stars, text: x.text, t: x.t })), mine: mine ? { stars: mine.stars, text: mine.text } : null });
+}
+async function sendAdmin(ws) {
+  const rows = await store.lall("shadow_mentors", "status=eq.pending&limit=50", x => x.status === "pending"), us = await store.users(rows.map(r => r.id));
+  send(ws, { t: "admin_list", list: rows.filter(r => us[r.id]).map(r => ({ code: us[r.id].code, name: us[r.id].name, sub: SUBS.get(r.sub) || r.sub, headline: r.headline, bio: r.bio, price: r.price })) });
+}
+const mentorMe = (r, admin) => ({ t: "mentor_me", admin, me: r ? { status: r.status, sub: r.sub, headline: r.headline, bio: r.bio, price: r.price, students: r.students || 0, slots: r.slots || 5 } : null });
+async function learn(ws, m) {
+  const id = idents.get(ws);
+  if (!id || !id.onboarded) return send(ws, { t: "error", code: id ? "onboard" : "auth", text: "Finish setting up first." });
+  const now = Date.now(); id.lh = (id.lh || []).filter(h => now - h < 10000);
+  if (id.lh.length >= 20) return send(ws, { t: "error", text: "Easy. Too many actions at once." }); id.lh.push(now);
+  const me = id.uid, admin = isAdmin(id);
+  if (m.t === "learn_list") {
+    const sub = SUBS.has(m.sub) ? m.sub : "";
+    const rows = await store.lall("shadow_mentors", `status=eq.approved${sub ? `&sub=eq.${eq(sub)}` : ""}&limit=200`, r => r.status === "approved" && (!sub || r.sub === sub));
+    return send(ws, { t: "learn", sub, mentors: (await cardsFor(rows, me)).sort((a, b) => b.rating - a.rating || b.n - a.n) });
+  }
+  if (m.t === "mentor_me") { send(ws, mentorMe(await store.lget("shadow_mentors", me), admin)); return admin ? sendAdmin(ws) : undefined; }
+  if (m.t === "mentor_apply") {
+    const sub = String(m.sub || ""); if (!SUBS.has(sub)) return send(ws, { t: "error", text: "Pick a subject." });
+    const u = await store.getUser(me), age = u && u.birth_year ? new Date().getFullYear() - u.birth_year : 0;
+    if (age < 19) return send(ws, { t: "error", text: "Mentors must be 18 or older." });
+    const headline = clean(m.headline, 70), bio = clean(m.bio, 400), price = Math.round(Math.min(99, Math.max(3.99, +m.price || 3.99)) * 100) / 100;
+    if (headline.length < 5 || bio.length < 20) return send(ws, { t: "error", text: "Add a headline and a short bio (at least 20 letters)." });
+    const old = await store.lget("shadow_mentors", me);
+    const row = { id: me, code: u.code, sub, headline, bio, price, slots: old ? old.slots : 5, status: "pending", created: now, students: old ? old.students : 0, rsum: old ? old.rsum : 0, rcount: old ? old.rcount : 0 };
+    await store.lput("shadow_mentors", row); return send(ws, { ...mentorMe(row, admin), sent: true });
+  }
+  if (m.t === "admin_list") return admin ? sendAdmin(ws) : undefined;
+  if (m.t === "admin_decide") {
+    if (!admin) return;
+    const u = await store.byCode(clean(m.code, 12).toUpperCase()), r = u && await store.lget("shadow_mentors", u.id); if (!r) return;
+    r.status = m.ok ? "approved" : "rejected"; await store.lput("shadow_mentors", r);
+    socketsOf(u.id).forEach(w => send(w, mentorMe(r, false))); return sendAdmin(ws);
+  }
+  const u = await store.byCode(clean(m.code, 12).toUpperCase()), r = u && await store.lget("shadow_mentors", u.id);
+  if (!r || r.status !== "approved") return send(ws, { t: "error", text: "That mentor wasn\u2019t found." });
+  const sid = me + ":" + r.id, has = await store.lget("shadow_subs", sid);
+  if (m.t === "learn_mentor") return sendMentor(ws, me, r);
+  if (m.t === "learn_sub") {
+    if (r.id === me) return send(ws, { t: "error", text: "You can\u2019t subscribe to yourself." });
+    if (!has) {
+      if ((r.students || 0) >= (r.slots || 5)) return send(ws, { t: "error", text: "This mentor has no free slots right now." });
+      await store.lput("shadow_subs", { id: sid, student: me, mentor: r.id, created: now }); r.students = (r.students || 0) + 1; await store.lput("shadow_mentors", r);
+      send(ws, { t: "info", text: "Subscribed." });
+    }
+    return sendMentor(ws, me, r);
+  }
+  if (m.t === "learn_unsub") {
+    if (has) { await store.ldel("shadow_subs", sid); r.students = Math.max(0, (r.students || 0) - 1); await store.lput("shadow_mentors", r); send(ws, { t: "info", text: "Unsubscribed." }); }
+    return sendMentor(ws, me, r);
+  }
+  if (m.t === "learn_rate") {
+    const stars = m.stars | 0; if (!has) return send(ws, { t: "error", text: "Subscribe first, then you can rate." });
+    if (stars < 1 || stars > 5) return;
+    const old = await store.lget("shadow_reviews", sid);
+    r.rsum = (r.rsum || 0) - (old ? old.stars : 0) + stars; if (!old) r.rcount = (r.rcount || 0) + 1;
+    await store.lput("shadow_reviews", { id: sid, student: me, mentor: r.id, name: id.name, stars, text: clean(m.text, 200), t: now }); await store.lput("shadow_mentors", r);
+    send(ws, { t: "info", text: "Thanks for rating." }); return sendMentor(ws, me, r);
+  }
+}
 
 // ---------- photos, stickers and polls ----------
 const pollMeta = new Map();                      // poll message id -> { n options, scope }
@@ -291,6 +387,7 @@ wss.on("connection", ws => {
         return send(ws, { t: "me", profile: prof(u, email), ...(secret ? { gid: u.id, gsecret: secret } : {}) });
       }
       if (m.t === "vote") return vote(ws, m);
+      if (["learn_list", "learn_mentor", "mentor_me", "mentor_apply", "admin_list", "admin_decide", "learn_sub", "learn_unsub", "learn_rate"].includes(m.t)) return learn(ws, m);
       if (["social_get", "find", "friend_add", "friend_respond", "block", "dm_open", "dm_send", "dm_clear", "dm_report", "room_invite", "invite_dismiss", "dm_delete", "dm_edit"].includes(m.t)) return social(ws, m);
       if (m.t === "profile") {
         const id = idents.get(ws);
